@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import type { Profile, RespostaEntrevista, FeedbackEntrevista } from "@/lib/types";
@@ -14,9 +14,13 @@ import {
 } from "@/lib/entrevista";
 import { mensagemDeErro } from "@/lib/mensagensErro";
 import { LIMITES } from "@/lib/validacaoEntrada";
+import { juntarTranscricao, lerEmVozAlta, pararLeitura } from "@/lib/voz";
+import { useReconhecimentoVoz } from "@/lib/useReconhecimentoVoz";
 import Sidebar from "@/components/Sidebar";
 import {
   Mic,
+  Square,
+  Volume2,
   Palette,
   Settings,
   Rocket,
@@ -115,6 +119,19 @@ export default function EntrevistasPage() {
   const [historico, setHistorico] = useState<HistoricoEntrevista[]>([]);
   // Respostas já registradas cujo feedback final falhou: permite tentar de novo.
   const [feedbackPendente, setFeedbackPendente] = useState<RespostaEntrevista[] | null>(null);
+  // Modo voz: o navegador lê a pergunta e transcreve a resposta falada.
+  const [modoVoz, setModoVoz] = useState(false);
+  const aoReconhecer = useCallback(
+    (trecho: string) =>
+      setInputUsuario((atual) => juntarTranscricao(atual, trecho, LIMITES.textoResposta)),
+    [],
+  );
+  const voz = useReconhecimentoVoz(aoReconhecer);
+  const { cancelar: cancelarVoz } = voz;
+  // Enviar no meio da fala também leva o trecho que ainda está sendo falado.
+  const textoParaEnviar = voz.ouvindo
+    ? juntarTranscricao(inputUsuario, voz.parcial, LIMITES.textoResposta)
+    : inputUsuario;
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const router = useRouter();
@@ -164,6 +181,22 @@ export default function EntrevistasPage() {
 
   useEffect(() => () => pararTimer(), []);
 
+  // No modo voz, cada pergunta nova é lida em voz alta.
+  useEffect(() => {
+    if (modoVoz && etapa === "entrevista" && perguntaAtual) lerEmVozAlta(perguntaAtual);
+  }, [modoVoz, etapa, perguntaAtual]);
+
+  // Fora da entrevista (feedback, tempo esgotado, nova entrevista), para de
+  // ler e de ouvir.
+  useEffect(() => {
+    if (etapa !== "entrevista") {
+      pararLeitura();
+      cancelarVoz();
+    }
+  }, [etapa, cancelarVoz]);
+
+  useEffect(() => () => pararLeitura(), []);
+
   function iniciarTimer(segundos = TEMPO_LIMITE_SEGUNDOS) {
     pararTimer();
     setTempoRestante(segundos);
@@ -209,15 +242,17 @@ export default function EntrevistasPage() {
   }
 
   async function enviarResposta() {
-    if (!inputUsuario.trim() || loading) return;
+    if (!textoParaEnviar.trim() || loading) return;
     pararTimer();
+    pararLeitura();
+    cancelarVoz();
     setLoading(true);
     setErro("");
 
     const perguntaRespondida = perguntaAtual;
     const temaRespondido = temaAtual;
     const tipoRespondido = tipoAtual;
-    const textoResposta = inputUsuario;
+    const textoResposta = textoParaEnviar;
     setInputUsuario("");
 
     const respostasParaEnvio: RespostaEntrevista[] = [
@@ -434,6 +469,50 @@ export default function EntrevistasPage() {
                 </div>
               </div>
 
+              <div>
+                <h3 className="text-sm font-semibold text-ink mb-3">Modo de resposta</h3>
+                {voz.suportado ? (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={modoVoz}
+                    onClick={() => setModoVoz((v) => !v)}
+                    className={`w-full p-4 rounded-xl border text-left transition flex gap-3 ${
+                      modoVoz
+                        ? "border-brass bg-brass-wash"
+                        : "border-hairline bg-surface hover:border-hairline-strong"
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${
+                        modoVoz ? "bg-brass justify-end" : "bg-hairline-strong justify-start"
+                      }`}
+                    >
+                      <span className="h-4 w-4 rounded-full bg-background" />
+                    </span>
+                    <span>
+                      <span className="flex items-center gap-1.5 font-bold text-ink text-sm">
+                        <Volume2 size={15} className="text-brass" />
+                        Modo voz
+                      </span>
+                      <span className="block text-ink-muted text-xs mt-1">
+                        As perguntas são lidas em voz alta e você responde
+                        falando; o texto aparece no campo para revisar antes
+                        de enviar. O áudio é transcrito pelo serviço de voz do
+                        seu navegador (Google no Chrome, Microsoft no Edge,
+                        Apple no Safari) e não é gravado pelo LevUp.
+                      </span>
+                    </span>
+                  </button>
+                ) : (
+                  <p className="text-ink-faint text-xs">
+                    Seu navegador não tem reconhecimento de voz, então a
+                    entrevista é por texto. Para responder falando, use
+                    Chrome, Edge ou Safari.
+                  </p>
+                )}
+              </div>
+
               <div className="bg-surface border border-brass/30 rounded-xl p-4 text-sm text-ink-muted flex gap-2.5">
                 <Lightbulb size={16} className="text-brass shrink-0 mt-0.5" />
                 <span>
@@ -516,15 +595,28 @@ export default function EntrevistasPage() {
                   {MINIMO_PERGUNTAS_ENTREVISTA}
                 </p>
               </div>
-              <div
-                className={`flex items-center gap-2 font-mono text-sm rounded-md border px-3 py-1.5 ${
-                  tempoRestante <= 20
-                    ? "border-rust/40 bg-rust-wash text-rust"
-                    : "border-hairline-strong text-ink-muted"
-                }`}
-              >
-                <Timer size={14} />
-                {formatarTempo(tempoRestante)}
+              <div className="flex items-center gap-2">
+                {modoVoz && perguntaAtual && !loading && (
+                  <button
+                    onClick={() => lerEmVozAlta(perguntaAtual)}
+                    aria-label="Ouvir a pergunta de novo"
+                    title="Ouvir a pergunta de novo"
+                    className="flex items-center gap-1.5 rounded-md border border-hairline-strong px-2.5 py-1.5 text-sm text-ink-muted hover:text-ink transition"
+                  >
+                    <Volume2 size={14} />
+                    <span className="hidden sm:inline">Ouvir de novo</span>
+                  </button>
+                )}
+                <div
+                  className={`flex items-center gap-2 font-mono text-sm rounded-md border px-3 py-1.5 ${
+                    tempoRestante <= 20
+                      ? "border-rust/40 bg-rust-wash text-rust"
+                      : "border-hairline-strong text-ink-muted"
+                  }`}
+                >
+                  <Timer size={14} />
+                  {formatarTempo(tempoRestante)}
+                </div>
               </div>
             </div>
 
@@ -615,22 +707,52 @@ export default function EntrevistasPage() {
                           enviarResposta();
                         }
                       }}
-                      placeholder="Digite sua resposta..."
+                      placeholder={
+                        modoVoz
+                          ? "Clique no microfone e fale, ou digite sua resposta..."
+                          : "Digite sua resposta..."
+                      }
                       maxLength={LIMITES.textoResposta}
                       rows={2}
                       disabled={loading}
-                      className="flex-1 bg-surface-raised border border-hairline-strong rounded-xl px-4 py-3 text-ink placeholder-ink-faint focus:outline-none focus:border-brass transition resize-none text-sm"
+                      className="flex-1 min-w-0 bg-surface-raised border border-hairline-strong rounded-xl px-4 py-3 text-ink placeholder-ink-faint focus:outline-none focus:border-brass transition resize-none text-sm"
                     />
+                    {modoVoz && (
+                      <button
+                        onClick={voz.ouvindo ? voz.parar : voz.iniciar}
+                        disabled={loading}
+                        aria-label={voz.ouvindo ? "Parar de ouvir" : "Responder falando"}
+                        title={voz.ouvindo ? "Parar de ouvir" : "Responder falando"}
+                        className={`shrink-0 px-4 rounded-xl border transition disabled:opacity-50 ${
+                          voz.ouvindo
+                            ? "border-rust/40 bg-rust-wash text-rust animate-pulse"
+                            : "border-hairline-strong text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        {voz.ouvindo ? <Square size={18} /> : <Mic size={18} />}
+                      </button>
+                    )}
                     <button
                       onClick={enviarResposta}
-                      disabled={!inputUsuario.trim() || loading}
-                      className="bg-brass hover:bg-brass-strong disabled:opacity-50 text-background px-5 rounded-xl transition font-semibold"
+                      disabled={!textoParaEnviar.trim() || loading}
+                      className="shrink-0 bg-brass hover:bg-brass-strong disabled:opacity-50 text-background px-5 rounded-xl transition font-semibold"
                     >
                       Enviar
                     </button>
                   </div>
+                  {modoVoz && voz.ouvindo && (
+                    <p className="text-xs mt-2 text-ink-muted" aria-live="polite">
+                      <span className="text-rust">● Ouvindo…</span>{" "}
+                      <span className="italic">{voz.parcial}</span>
+                    </p>
+                  )}
+                  {modoVoz && voz.erro && (
+                    <p className="text-xs mt-2 text-rust">{voz.erro}</p>
+                  )}
                   <p className="text-ink-faint text-xs mt-2">
-                    Enter para enviar · Shift+Enter para nova linha
+                    {modoVoz
+                      ? "Revise o texto antes de enviar · Enter para enviar"
+                      : "Enter para enviar · Shift+Enter para nova linha"}
                   </p>
                 </>
               )}
