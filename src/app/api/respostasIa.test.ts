@@ -9,7 +9,7 @@ const create = vi.hoisted(() => vi.fn());
 
 vi.mock("@anthropic-ai/sdk", () => ({
   default: class {
-    messages = { create };
+    beta = { messages: { create } };
   },
 }));
 

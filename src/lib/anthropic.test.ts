@@ -4,7 +4,7 @@ const create = vi.hoisted(() => vi.fn());
 
 vi.mock("@anthropic-ai/sdk", () => ({
   default: class {
-    messages = { create };
+    beta = { messages: { create } };
   },
 }));
 
@@ -30,7 +30,41 @@ describe("gerarJson", () => {
 
     await expect(gerarJson(params, "teste")).resolves.toEqual({ score: 80 });
     expect(create).toHaveBeenCalledTimes(1);
-    expect(create).toHaveBeenCalledWith({ ...params, model: MODELO });
+    expect(create).toHaveBeenCalledWith({
+      ...params,
+      model: MODELO,
+      // margem para o raciocínio do Sonnet 5.5, que conta no max_tokens
+      max_tokens: params.max_tokens + 4000,
+      output_config: { effort: "low" },
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+    });
+  });
+
+  it("usa o modelo que substituiu o claude-sonnet-4-5 (aposentado)", () => {
+    expect(MODELO).toBe("claude-sonnet-5-5");
+  });
+
+  it("lê o texto mesmo quando a resposta começa com bloco de raciocínio", async () => {
+    create.mockResolvedValueOnce({
+      content: [
+        { type: "thinking", thinking: "", signature: "x" },
+        { type: "text", text: '{"ok": true}' },
+      ],
+      stop_reason: "end_turn",
+    });
+
+    await expect(gerarJson(params, "teste")).resolves.toEqual({ ok: true });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('trata stop_reason "refusal" como resposta inválida', async () => {
+    create
+      .mockResolvedValueOnce(resposta('{"a": 1}', "refusal"))
+      .mockResolvedValueOnce(resposta('{"a": 2}'));
+
+    await expect(gerarJson(params, "teste")).resolves.toEqual({ a: 2 });
+    expect(create).toHaveBeenCalledTimes(2);
   });
 
   it("aceita JSON dentro de bloco de código markdown", async () => {

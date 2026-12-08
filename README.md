@@ -14,7 +14,7 @@ Todas as features guardam **histórico das últimas 5 execuções** por usuário
 | Ícones | lucide-react |
 | Fontes | IBM Plex Sans (texto) e IBM Plex Mono (dados/labels), via `next/font` |
 | Autenticação e banco | Supabase (`@supabase/supabase-js`, `@supabase/ssr`) — Postgres + Auth |
-| IA | Anthropic Claude (`@anthropic-ai/sdk`), modelo `claude-sonnet-4-5` |
+| IA | Anthropic Claude (`@anthropic-ai/sdk`), modelo `claude-sonnet-5-5` (esforço `low`; o `claude-sonnet-4-5` foi aposentado em 30/11/2026) |
 | Geração de PDF | `@react-pdf/renderer` (PDF vetorial, texto selecionável — importante para ATS) |
 | Lint | ESLint 9 (`eslint-config-next`) |
 
@@ -203,7 +203,7 @@ Abra [http://localhost:3000](http://localhost:3000).
 
 ### Testes
 
-`npm test` roda 338 testes (Vitest, em 16 arquivos; contagem de 16/11/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
+`npm test` roda 341 testes (Vitest, em 16 arquivos; contagem de 16/11/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
 
 | Arquivo | O que cobre |
 |---|---|

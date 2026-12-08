@@ -1,11 +1,21 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { MessageCreateParamsNonStreaming } from "@anthropic-ai/sdk/resources/messages";
+import type { MessageCreateParamsNonStreaming as BetaParams } from "@anthropic-ai/sdk/resources/beta/messages";
 
 export const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY!,
 });
 
-export const MODELO = "claude-sonnet-4-5";
+// claude-sonnet-4-5 foi aposentado em 30/11/2026.
+export const MODELO = "claude-sonnet-5-5";
+
+// No Sonnet 5.5 o raciocínio fica ligado por padrão e conta no max_tokens.
+// As tarefas do LevUp são simples (gerar uma pergunta, avaliar respostas,
+// montar um JSON), então o esforço fica em "low": o modelo pensa pouco ou
+// nada, e a resposta sai rápida. A margem garante que o raciocínio não corte
+// o JSON no meio.
+const ESFORCO = "low";
+const MARGEM_RACIOCINIO = 4000;
 
 /**
  * Vai no fim de todo prompt de sistema. O conteúdo do candidato nunca entra
@@ -19,8 +29,8 @@ const TENTATIVAS_JSON = 2;
 
 /**
  * Chama o modelo e interpreta a resposta como JSON. Se o texto vier fora do
- * formato, for cortado pelo limite de tokens ou `validar` recusar o objeto,
- * tenta de novo antes de desistir.
+ * formato, for cortado pelo limite de tokens, for recusado pelo filtro de
+ * segurança ou `validar` recusar o objeto, tenta de novo antes de desistir.
  */
 export async function gerarJson<T>(
   params: Omit<MessageCreateParamsNonStreaming, "model">,
@@ -30,18 +40,29 @@ export async function gerarJson<T>(
   let ultimoErro: unknown = null;
 
   for (let tentativa = 1; tentativa <= TENTATIVAS_JSON; tentativa++) {
-    const message = await anthropic.messages.create({
-      ...params,
+    const message = await anthropic.beta.messages.create({
+      ...(params as Omit<BetaParams, "model">),
       model: MODELO,
+      max_tokens: params.max_tokens + MARGEM_RACIOCINIO,
+      output_config: { effort: ESFORCO },
+      // Se o filtro de segurança recusar, a própria API refaz o pedido num
+      // modelo alternativo escolhido pela categoria da recusa.
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
     });
-    const text =
-      message.content[0]?.type === "text" ? message.content[0].text : "";
+    // A resposta pode começar com blocos de raciocínio: lê só os de texto.
+    const text = message.content
+      .map((bloco) => (bloco.type === "text" ? bloco.text : ""))
+      .join("");
 
     try {
       // Cortada no meio, a resposta está incompleta mesmo que o trecho
       // recebido ainda forme um JSON válido.
       if (message.stop_reason === "max_tokens") {
         throw new Error("Resposta da IA cortada pelo limite de max_tokens.");
+      }
+      if (message.stop_reason === "refusal") {
+        throw new Error("A IA recusou o pedido (filtro de segurança).");
       }
       const valor = JSON.parse(text.replace(/```json|```/g, "").trim()) as T;
       if (valor && typeof valor === "object" && validar(valor)) return valor;
