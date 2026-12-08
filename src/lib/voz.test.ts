@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  erroDefinitivoVoz,
   juntarTranscricao,
   mensagemErroVoz,
   ordenarVozes,
   pontuarVoz,
+  prazoLeituraMs,
   vozDisponivel,
 } from "@/lib/voz";
 
@@ -74,5 +76,23 @@ describe("ordenarVozes", () => {
 
   it("ignora voz que não é de português", () => {
     expect(pontuarVoz(voz("Samantha", "en-US"))).toBe(-1);
+  });
+});
+
+describe("prazoLeituraMs", () => {
+  it("cresce com o tamanho da pergunta e tem um mínimo", () => {
+    expect(prazoLeituraMs("")).toBe(4000);
+    expect(prazoLeituraMs("x".repeat(100))).toBe(13000);
+  });
+});
+
+describe("erroDefinitivoVoz", () => {
+  it.each(["not-allowed", "service-not-allowed", "audio-capture"])(
+    "%s faz o microfone parar de tentar",
+    (codigo) => expect(erroDefinitivoVoz(codigo)).toBe(true),
+  );
+
+  it.each(["no-speech", "network", "aborted"])("%s deixa o microfone tentar de novo", (codigo) => {
+    expect(erroDefinitivoVoz(codigo)).toBe(false);
   });
 });

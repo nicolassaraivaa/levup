@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import {
   carregarVozesPortugues,
   construtorReconhecimento,
+  erroDefinitivoVoz,
   mensagemErroVoz,
   vozDisponivel,
   type ReconhecedorFala,
@@ -64,6 +65,9 @@ export function useReconhecimentoVoz(aoReconhecer: (trecho: string) => void) {
   const [parcial, setParcial] = useState("");
   const [erro, setErro] = useState("");
   const reconhecedor = useRef<ReconhecedorFala | null>(null);
+  // Enquanto for true, o microfone volta a ouvir sozinho quando o navegador o
+  // encerra (silêncio prolongado, limite de tempo da sessão de voz).
+  const desejado = useRef(false);
   const callback = useRef(aoReconhecer);
 
   useEffect(() => {
@@ -73,52 +77,85 @@ export function useReconhecimentoVoz(aoReconhecer: (trecho: string) => void) {
   const iniciar = useCallback(() => {
     const Construtor = construtorReconhecimento();
     if (!Construtor) return;
-    reconhecedor.current?.abort();
-
-    const r = new Construtor();
-    r.lang = "pt-BR";
-    r.continuous = true;
-    r.interimResults = true;
-    r.onresult = (evento) => {
-      let emAndamento = "";
-      for (let i = evento.resultIndex; i < evento.results.length; i++) {
-        const resultado = evento.results[i];
-        if (resultado.isFinal) callback.current(resultado[0].transcript);
-        else emAndamento += resultado[0].transcript;
-      }
-      setParcial(emAndamento);
-    };
-    r.onerror = (evento) => setErro(mensagemErroVoz(evento.error));
-    r.onend = () => {
-      if (reconhecedor.current === r) reconhecedor.current = null;
-      setOuvindo(false);
-      setParcial("");
-    };
-
-    reconhecedor.current = r;
+    desejado.current = true;
     setErro("");
-    setOuvindo(true);
-    try {
-      r.start();
-    } catch {
+
+    const abrir = () => {
+      if (!desejado.current) return;
+      const anterior = reconhecedor.current;
       reconhecedor.current = null;
-      setOuvindo(false);
-      setErro(mensagemErroVoz("erro"));
-    }
+      anterior?.abort();
+
+      const r = new Construtor();
+      r.lang = "pt-BR";
+      r.continuous = true;
+      r.interimResults = true;
+      let definitivo = false;
+      r.onresult = (evento) => {
+        let emAndamento = "";
+        for (let i = evento.resultIndex; i < evento.results.length; i++) {
+          const resultado = evento.results[i];
+          if (resultado.isFinal) callback.current(resultado[0].transcript);
+          else emAndamento += resultado[0].transcript;
+        }
+        setParcial(emAndamento);
+      };
+      r.onerror = (evento) => {
+        if (erroDefinitivoVoz(evento.error)) {
+          definitivo = true;
+          desejado.current = false;
+        }
+        // Silêncio não é erro: o microfone só volta a ouvir.
+        if (evento.error !== "no-speech") setErro(mensagemErroVoz(evento.error));
+      };
+      r.onend = () => {
+        if (reconhecedor.current !== r) return; // substituído ou cancelado
+        reconhecedor.current = null;
+        setParcial("");
+        if (desejado.current && !definitivo) {
+          setTimeout(abrir, 250);
+          return;
+        }
+        setOuvindo(false);
+      };
+
+      reconhecedor.current = r;
+      setOuvindo(true);
+      try {
+        r.start();
+      } catch {
+        reconhecedor.current = null;
+        desejado.current = false;
+        setOuvindo(false);
+        setErro(mensagemErroVoz("erro"));
+      }
+    };
+    abrir();
   }, []);
 
   /** Para de ouvir e ainda entrega o que já foi falado. */
-  const parar = useCallback(() => reconhecedor.current?.stop(), []);
+  const parar = useCallback(() => {
+    desejado.current = false;
+    reconhecedor.current?.stop();
+  }, []);
 
   /** Para de ouvir descartando o que não foi finalizado (ex.: ao enviar). */
   const cancelar = useCallback(() => {
-    reconhecedor.current?.abort();
+    desejado.current = false;
+    const atual = reconhecedor.current;
     reconhecedor.current = null;
+    atual?.abort();
     setOuvindo(false);
     setParcial("");
   }, []);
 
-  useEffect(() => () => reconhecedor.current?.abort(), []);
+  useEffect(
+    () => () => {
+      desejado.current = false;
+      reconhecedor.current?.abort();
+    },
+    [],
+  );
 
   return { suportado, ouvindo, parcial, erro, iniciar, parar, cancelar };
 }

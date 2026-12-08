@@ -35,8 +35,8 @@ Entrevista em português, sempre misturando perguntas **técnicas e comportament
 
 - Mínimo de **7 perguntas**, podendo se estender até **10** se `deveContinuarEntrevista()` (`src/lib/entrevista.ts`) detectar dificuldade nas últimas respostas (média < 55).
 - Intercala comportamental → técnica → técnica, abrindo e fechando em comportamental, como uma entrevista real.
-- **Modo voz (opcional):** as perguntas são lidas em voz alta e o candidato responde falando; a fala é transcrita no navegador (Web Speech API) e aparece no campo para revisar antes de enviar. O app usa a voz em português mais natural do navegador (vozes neurais do Edge, do Chrome ou as "Aprimoradas" do Safari) e o usuário pode trocar a voz e ouvir um exemplo. Funciona no Chrome, Edge e Safari; no Firefox a entrevista continua por texto. O áudio é transcrito pelo serviço de voz do navegador e não é gravado pelo LevUp (`src/lib/voz.ts`, `src/lib/useReconhecimentoVoz.ts`).
-- **Tempo limite de 2 minutos por resposta** — se estourar, a entrevista é cancelada automaticamente (tela dedicada de "tempo esgotado", nenhum dado é salvo nesse caso).
+- **Entrevista por voz:** a voz é a forma única de responder. O entrevistador lê cada pergunta em voz alta e o candidato responde falando; a fala é transcrita no navegador (Web Speech API) e aparece no campo, que é só leitura (dá para apagar e falar de novo). O app usa a voz em português mais natural do navegador (vozes neurais do Edge, do Chrome ou as "Aprimoradas" do Safari), e o usuário pode trocar a voz e ouvir um exemplo. Precisa de Chrome, Edge ou Safari; em navegador sem reconhecimento de voz (Firefox) a entrevista não começa e aparece um aviso. O áudio é transcrito pelo serviço de voz do navegador e não é gravado pelo LevUp (`src/lib/voz.ts`, `src/lib/useReconhecimentoVoz.ts`).
+- **Tempo limite de 2 minutos por resposta**, contado a partir do momento em que o entrevistador termina de ler a pergunta ("Ouvir de novo" pausa o tempo). Se o tempo acabar enquanto o candidato fala, o que ele já disse é enviado; se ele não disse nada, a entrevista é cancelada (tela de "tempo esgotado", nada é salvo).
 - Ao final, a IA gera feedback completo: score, nível percebido, pontos fortes, pontos de melhoria e dicas.
 - **Histórico das últimas 5 entrevistas concluídas** — só é salvo se a entrevista chegar ao fim naturalmente (cancelamento por timeout ou abandono nunca gravam nada, pois o insert só acontece na função que processa o feedback final).
 
@@ -205,7 +205,7 @@ Abra [http://localhost:3000](http://localhost:3000).
 
 ### Testes
 
-`npm test` roda 355 testes (Vitest, em 17 arquivos; contagem de 08/12/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
+`npm test` roda 362 testes (Vitest, em 17 arquivos; contagem de 08/12/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
 
 | Arquivo | O que cobre |
 |---|---|

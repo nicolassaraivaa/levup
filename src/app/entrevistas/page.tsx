@@ -119,28 +119,28 @@ export default function EntrevistasPage() {
   const [historico, setHistorico] = useState<HistoricoEntrevista[]>([]);
   // Respostas já registradas cujo feedback final falhou: permite tentar de novo.
   const [feedbackPendente, setFeedbackPendente] = useState<RespostaEntrevista[] | null>(null);
-  // Modo voz: o navegador lê a pergunta e transcreve a resposta falada.
-  const [modoVoz, setModoVoz] = useState(false);
+  // A entrevista é por voz: o navegador lê a pergunta e transcreve a resposta.
+  // `lendo` = o entrevistador está falando (o cronômetro ainda não corre).
+  const [lendo, setLendo] = useState(false);
   const aoReconhecer = useCallback(
     (trecho: string) =>
       setInputUsuario((atual) => juntarTranscricao(atual, trecho, LIMITES.textoResposta)),
     [],
   );
   const voz = useReconhecimentoVoz(aoReconhecer);
-  const { cancelar: cancelarVoz } = voz;
+  const { cancelar: cancelarVoz, iniciar: ouvirVoz } = voz;
   const vozesPt = useVozesPortugues();
-  // Lido pelo efeito que fala a pergunta, sem fazê-lo repetir a leitura
-  // quando a lista de vozes termina de carregar.
-  const nomeVozRef = useRef("");
-  useEffect(() => {
-    nomeVozRef.current = vozesPt.nomeVoz;
-  }, [vozesPt.nomeVoz]);
-  // Enviar no meio da fala também leva o trecho que ainda está sendo falado.
+  // A resposta inclui o trecho que ainda está sendo falado.
   const textoParaEnviar = voz.ouvindo
     ? juntarTranscricao(inputUsuario, voz.parcial, LIMITES.textoResposta)
     : inputUsuario;
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const restanteRef = useRef(TEMPO_LIMITE_SEGUNDOS);
+  // Cada leitura recebe um número; uma leitura antiga que termina depois de
+  // outra ter começado (ou de a entrevista ter acabado) não liga o cronômetro.
+  const leituraRef = useRef(0);
+  const aoEsgotarRef = useRef<() => void>(() => {});
   const router = useRouter();
   const supabase = createClient();
 
@@ -188,17 +188,11 @@ export default function EntrevistasPage() {
 
   useEffect(() => () => pararTimer(), []);
 
-  // No modo voz, cada pergunta nova é lida em voz alta.
-  useEffect(() => {
-    if (modoVoz && etapa === "entrevista" && perguntaAtual) {
-      lerEmVozAlta(perguntaAtual, nomeVozRef.current);
-    }
-  }, [modoVoz, etapa, perguntaAtual]);
-
   // Fora da entrevista (feedback, tempo esgotado, nova entrevista), para de
   // ler e de ouvir.
   useEffect(() => {
     if (etapa !== "entrevista") {
+      leituraRef.current++;
       pararLeitura();
       cancelarVoz();
     }
@@ -206,23 +200,48 @@ export default function EntrevistasPage() {
 
   useEffect(() => () => pararLeitura(), []);
 
+  // Tempo esgotado: envia o que o candidato já disse; sem nada dito, a
+  // entrevista é encerrada. Atualizado a cada render para ver o texto atual.
+  useEffect(() => {
+    aoEsgotarRef.current = () => {
+      if (textoParaEnviar.trim()) enviarResposta();
+      else setEtapa("cancelada");
+    };
+  });
+
   function iniciarTimer(segundos = TEMPO_LIMITE_SEGUNDOS) {
     pararTimer();
+    restanteRef.current = segundos;
     setTempoRestante(segundos);
     timerRef.current = setInterval(() => {
-      setTempoRestante((t) => {
-        if (t <= 1) {
-          pararTimer();
-          setEtapa("cancelada");
-          return 0;
-        }
-        return t - 1;
-      });
+      restanteRef.current -= 1;
+      setTempoRestante(restanteRef.current);
+      if (restanteRef.current <= 0) {
+        pararTimer();
+        aoEsgotarRef.current();
+      }
     }, 1000);
   }
 
+  /**
+   * Lê a pergunta em voz alta. O cronômetro e o microfone só começam quando o
+   * entrevistador termina de falar; durante a leitura o microfone fica
+   * desligado, para não transcrever a voz do próprio entrevistador.
+   */
+  async function apresentarPergunta(pergunta: string, segundos = TEMPO_LIMITE_SEGUNDOS) {
+    const leitura = ++leituraRef.current;
+    pararTimer();
+    cancelarVoz();
+    setLendo(true);
+    await lerEmVozAlta(pergunta, vozesPt.nomeVoz);
+    if (leitura !== leituraRef.current) return;
+    setLendo(false);
+    iniciarTimer(segundos);
+    ouvirVoz();
+  }
+
   async function iniciarEntrevista() {
-    if (!areaSelecionada) return;
+    if (!areaSelecionada || !voz.suportado) return;
     setLoading(true);
     setErro("");
     const novoPlano = montarPlanoEntrevista(areaSelecionada);
@@ -241,7 +260,7 @@ export default function EntrevistasPage() {
       setPerguntaAtual(data.pergunta);
       setTemaAtual(novoPlano[0].tema);
       setTipoAtual(novoPlano[0].tipo);
-      iniciarTimer();
+      void apresentarPergunta(data.pergunta);
     } catch (err) {
       setErro(mensagemDeErro(err));
       setEtapa("config");
@@ -252,6 +271,7 @@ export default function EntrevistasPage() {
 
   async function enviarResposta() {
     if (!textoParaEnviar.trim() || loading) return;
+    leituraRef.current++;
     pararTimer();
     pararLeitura();
     cancelarVoz();
@@ -292,7 +312,8 @@ export default function EntrevistasPage() {
       // (a falha foi do servidor, não do candidato).
       setErro(mensagemDeErro(err));
       setInputUsuario(textoResposta);
-      iniciarTimer(Math.max(tempoRestante, TEMPO_MINIMO_APOS_ERRO));
+      iniciarTimer(Math.max(restanteRef.current, TEMPO_MINIMO_APOS_ERRO));
+      ouvirVoz();
       setLoading(false);
       return;
     }
@@ -317,8 +338,8 @@ export default function EntrevistasPage() {
       setPerguntaAtual(data.pergunta);
       setTemaAtual(proximoSlot.tema);
       setTipoAtual(proximoSlot.tipo);
-      iniciarTimer();
       setLoading(false);
+      void apresentarPergunta(data.pergunta);
     }
   }
 
@@ -376,6 +397,7 @@ export default function EntrevistasPage() {
     setFeedback(null);
     setFeedbackPendente(null);
     setErro("");
+    setLendo(false);
     setTempoRestante(TEMPO_LIMITE_SEGUNDOS);
   }
 
@@ -478,80 +500,60 @@ export default function EntrevistasPage() {
                 </div>
               </div>
 
-              <div>
-                <h3 className="text-sm font-semibold text-ink mb-3">Modo de resposta</h3>
+              <div className="bg-surface border border-hairline rounded-xl p-4">
+                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+                  <Volume2 size={15} className="text-brass" />
+                  Entrevista por voz
+                </h3>
                 {voz.suportado ? (
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={modoVoz}
-                    onClick={() => setModoVoz((v) => !v)}
-                    className={`w-full p-4 rounded-xl border text-left transition flex gap-3 ${
-                      modoVoz
-                        ? "border-brass bg-brass-wash"
-                        : "border-hairline bg-surface hover:border-hairline-strong"
-                    }`}
-                  >
-                    <span
-                      className={`mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${
-                        modoVoz ? "bg-brass justify-end" : "bg-hairline-strong justify-start"
-                      }`}
-                    >
-                      <span className="h-4 w-4 rounded-full bg-background" />
-                    </span>
-                    <span>
-                      <span className="flex items-center gap-1.5 font-bold text-ink text-sm">
-                        <Volume2 size={15} className="text-brass" />
-                        Modo voz
-                      </span>
-                      <span className="block text-ink-muted text-xs mt-1">
-                        As perguntas são lidas em voz alta e você responde
-                        falando; o texto aparece no campo para revisar antes
-                        de enviar. O áudio é transcrito pelo serviço de voz do
-                        seu navegador (Google no Chrome, Microsoft no Edge,
-                        Apple no Safari) e não é gravado pelo LevUp.
-                      </span>
-                    </span>
-                  </button>
-                ) : null}
-                {voz.suportado && modoVoz && vozesPt.vozes.length > 0 && (
-                  <div className="mt-3 flex flex-col sm:flex-row gap-2">
-                    <label className="sr-only" htmlFor="voz-entrevistador">
-                      Voz do entrevistador
-                    </label>
-                    <select
-                      id="voz-entrevistador"
-                      value={vozesPt.nomeVoz}
-                      onChange={(e) => vozesPt.escolher(e.target.value)}
-                      className="flex-1 min-w-0 bg-surface-raised border border-hairline-strong rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:border-brass"
-                    >
-                      {vozesPt.vozes.map((v, i) => (
-                        <option key={v.name} value={v.name}>
-                          {v.name}
-                          {i === 0 ? " (mais natural)" : ""}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        lerEmVozAlta(
-                          "Olá! Eu vou ser o seu entrevistador hoje. Vamos começar?",
-                          vozesPt.nomeVoz,
-                        )
-                      }
-                      className="flex items-center justify-center gap-1.5 rounded-lg border border-hairline-strong px-3 py-2.5 text-sm text-ink-muted hover:text-ink transition"
-                    >
-                      <Volume2 size={14} />
-                      Ouvir exemplo
-                    </button>
-                  </div>
-                )}
-                {!voz.suportado && (
-                  <p className="text-ink-faint text-xs">
-                    Seu navegador não tem reconhecimento de voz, então a
-                    entrevista é por texto. Para responder falando, use
-                    Chrome, Edge ou Safari.
+                  <>
+                    <p className="text-ink-muted text-xs mt-1.5 leading-relaxed">
+                      O entrevistador lê cada pergunta em voz alta e você
+                      responde falando, como numa entrevista de verdade. O
+                      áudio é transcrito pelo serviço de voz do seu navegador
+                      (Google no Chrome, Microsoft no Edge, Apple no Safari) e
+                      não é gravado pelo LevUp. O navegador vai pedir
+                      permissão para usar o microfone.
+                    </p>
+                    {vozesPt.vozes.length > 0 && (
+                      <div className="mt-3 flex flex-col sm:flex-row gap-2">
+                        <label className="sr-only" htmlFor="voz-entrevistador">
+                          Voz do entrevistador
+                        </label>
+                        <select
+                          id="voz-entrevistador"
+                          value={vozesPt.nomeVoz}
+                          onChange={(e) => vozesPt.escolher(e.target.value)}
+                          className="flex-1 min-w-0 bg-surface-raised border border-hairline-strong rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:border-brass"
+                        >
+                          {vozesPt.vozes.map((v, i) => (
+                            <option key={v.name} value={v.name}>
+                              {v.name}
+                              {i === 0 ? " (mais natural)" : ""}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            lerEmVozAlta(
+                              "Olá! Eu vou ser o seu entrevistador hoje. Vamos começar?",
+                              vozesPt.nomeVoz,
+                            )
+                          }
+                          className="flex items-center justify-center gap-1.5 rounded-lg border border-hairline-strong px-3 py-2.5 text-sm text-ink-muted hover:text-ink transition"
+                        >
+                          <Volume2 size={14} />
+                          Ouvir exemplo
+                        </button>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-rust text-xs mt-1.5 leading-relaxed">
+                    Seu navegador não tem reconhecimento de voz, e a entrevista
+                    é feita falando. Abra o LevUp no Chrome, no Edge ou no
+                    Safari para fazer a entrevista.
                   </p>
                 )}
               </div>
@@ -567,13 +569,16 @@ export default function EntrevistasPage() {
                   <strong className="text-ink">
                     {formatarLimiteMinutos(TEMPO_LIMITE_SEGUNDOS)}
                   </strong>{" "}
-                  por resposta — estourou o tempo, a entrevista é encerrada.
+                  por resposta, contados a partir do momento em que o
+                  entrevistador termina de falar. Se o tempo acabar enquanto
+                  você responde, o que você já disse é enviado; se você não
+                  disser nada, a entrevista é encerrada.
                 </span>
               </div>
 
               <button
                 onClick={iniciarEntrevista}
-                disabled={!areaSelecionada || !nivelSelecionado || loading}
+                disabled={!areaSelecionada || !nivelSelecionado || loading || !voz.suportado}
                 className="w-full bg-brass hover:bg-brass-strong disabled:opacity-50 text-background font-semibold py-4 rounded-xl transition flex items-center justify-center gap-2"
               >
                 {loading ? "Iniciando entrevista..." : "Iniciar Entrevista"}
@@ -639,9 +644,9 @@ export default function EntrevistasPage() {
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                {modoVoz && perguntaAtual && !loading && (
+                {perguntaAtual && !loading && !lendo && (
                   <button
-                    onClick={() => lerEmVozAlta(perguntaAtual, vozesPt.nomeVoz)}
+                    onClick={() => apresentarPergunta(perguntaAtual, restanteRef.current)}
                     aria-label="Ouvir a pergunta de novo"
                     title="Ouvir a pergunta de novo"
                     className="flex items-center gap-1.5 rounded-md border border-hairline-strong px-2.5 py-1.5 text-sm text-ink-muted hover:text-ink transition"
@@ -740,63 +745,64 @@ export default function EntrevistasPage() {
                 </button>
               ) : (
                 <>
-                  <div className="flex gap-3">
-                    <textarea
-                      value={inputUsuario}
-                      onChange={(e) => setInputUsuario(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-                          enviarResposta();
-                        }
-                      }}
-                      placeholder={
-                        modoVoz
-                          ? "Clique no microfone e fale, ou digite sua resposta..."
-                          : "Digite sua resposta..."
-                      }
-                      maxLength={LIMITES.textoResposta}
-                      rows={2}
-                      disabled={loading}
-                      className="flex-1 min-w-0 bg-surface-raised border border-hairline-strong rounded-xl px-4 py-3 text-ink placeholder-ink-faint focus:outline-none focus:border-brass transition resize-none text-sm"
-                    />
-                    {modoVoz && (
+                  <textarea
+                    value={textoParaEnviar}
+                    readOnly
+                    aria-label="Sua resposta (transcrição da fala)"
+                    placeholder={
+                      lendo
+                        ? "Ouça a pergunta. O tempo começa quando o entrevistador terminar de falar."
+                        : "Fale sua resposta: ela aparece aqui enquanto você fala."
+                    }
+                    rows={3}
+                    className="w-full bg-surface-raised border border-hairline-strong rounded-xl px-4 py-3 text-ink placeholder-ink-faint focus:outline-none resize-none text-sm"
+                  />
+                  <div className="mt-2 flex items-center justify-between gap-3 flex-wrap">
+                    <p className="text-xs text-ink-muted min-w-0" aria-live="polite">
+                      {lendo ? (
+                        <span className="text-brass">
+                          ● O entrevistador está falando…
+                        </span>
+                      ) : loading ? (
+                        "Enviando sua resposta…"
+                      ) : voz.erro ? (
+                        <span className="text-rust">{voz.erro}</span>
+                      ) : voz.ouvindo ? (
+                        <span className="text-rust">● Ouvindo… pode falar</span>
+                      ) : (
+                        "Microfone pausado"
+                      )}
+                    </p>
+                    <div className="flex gap-2">
                       <button
                         onClick={voz.ouvindo ? voz.parar : voz.iniciar}
-                        disabled={loading}
-                        aria-label={voz.ouvindo ? "Parar de ouvir" : "Responder falando"}
-                        title={voz.ouvindo ? "Parar de ouvir" : "Responder falando"}
-                        className={`shrink-0 px-4 rounded-xl border transition disabled:opacity-50 ${
+                        disabled={loading || lendo}
+                        aria-label={voz.ouvindo ? "Pausar o microfone" : "Ligar o microfone"}
+                        title={voz.ouvindo ? "Pausar o microfone" : "Ligar o microfone"}
+                        className={`flex items-center justify-center px-3 py-2.5 rounded-xl border transition disabled:opacity-50 ${
                           voz.ouvindo
-                            ? "border-rust/40 bg-rust-wash text-rust animate-pulse"
+                            ? "border-rust/40 bg-rust-wash text-rust"
                             : "border-hairline-strong text-ink-muted hover:text-ink"
                         }`}
                       >
-                        {voz.ouvindo ? <Square size={18} /> : <Mic size={18} />}
+                        {voz.ouvindo ? <Square size={16} /> : <Mic size={16} />}
                       </button>
-                    )}
-                    <button
-                      onClick={enviarResposta}
-                      disabled={!textoParaEnviar.trim() || loading}
-                      className="shrink-0 bg-brass hover:bg-brass-strong disabled:opacity-50 text-background px-5 rounded-xl transition font-semibold"
-                    >
-                      Enviar
-                    </button>
+                      <button
+                        onClick={() => setInputUsuario("")}
+                        disabled={!inputUsuario || loading || lendo}
+                        className="px-3 py-2.5 rounded-xl border border-hairline-strong text-sm text-ink-muted hover:text-ink transition disabled:opacity-50"
+                      >
+                        Apagar e falar de novo
+                      </button>
+                      <button
+                        onClick={enviarResposta}
+                        disabled={!textoParaEnviar.trim() || loading || lendo}
+                        className="bg-brass hover:bg-brass-strong disabled:opacity-50 text-background px-5 py-2.5 rounded-xl transition font-semibold text-sm"
+                      >
+                        Enviar
+                      </button>
+                    </div>
                   </div>
-                  {modoVoz && voz.ouvindo && (
-                    <p className="text-xs mt-2 text-ink-muted" aria-live="polite">
-                      <span className="text-rust">● Ouvindo…</span>{" "}
-                      <span className="italic">{voz.parcial}</span>
-                    </p>
-                  )}
-                  {modoVoz && voz.erro && (
-                    <p className="text-xs mt-2 text-rust">{voz.erro}</p>
-                  )}
-                  <p className="text-ink-faint text-xs mt-2">
-                    {modoVoz
-                      ? "Revise o texto antes de enviar · Enter para enviar"
-                      : "Enter para enviar · Shift+Enter para nova linha"}
-                  </p>
                 </>
               )}
             </div>

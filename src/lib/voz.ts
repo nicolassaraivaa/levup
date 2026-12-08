@@ -125,10 +125,20 @@ export function carregarVozesPortugues(): Promise<SpeechSynthesisVoice[]> {
 }
 
 /**
- * Lê o texto em voz alta. Usa a voz escolhida pelo usuário (pelo nome) ou,
- * sem escolha, a voz em português mais natural do navegador.
+ * Tempo máximo esperado para ler um texto. Alguns navegadores não avisam o
+ * fim da fala em textos longos; passado esse prazo, a leitura é dada como
+ * terminada para a entrevista não travar.
  */
-export async function lerEmVozAlta(texto: string, nomeVoz?: string) {
+export function prazoLeituraMs(texto: string): number {
+  return 4000 + texto.length * 90;
+}
+
+/**
+ * Lê o texto em voz alta e resolve quando a leitura termina (ou é
+ * interrompida). Usa a voz escolhida pelo usuário (pelo nome) ou, sem
+ * escolha, a voz em português mais natural do navegador.
+ */
+export async function lerEmVozAlta(texto: string, nomeVoz?: string): Promise<void> {
   if (!sinteseDisponivel()) return;
   const sintese = window.speechSynthesis;
   sintese.cancel();
@@ -140,7 +150,24 @@ export async function lerEmVozAlta(texto: string, nomeVoz?: string) {
     fala.voice = voz;
     fala.lang = voz.lang;
   }
-  sintese.speak(fala);
+  await new Promise<void>((resolve) => {
+    let terminou = false;
+    const fim = () => {
+      if (terminou) return;
+      terminou = true;
+      clearTimeout(seguranca);
+      resolve();
+    };
+    const seguranca = setTimeout(fim, prazoLeituraMs(texto));
+    fala.onend = fim;
+    fala.onerror = fim;
+    sintese.speak(fala);
+  });
+}
+
+/** Códigos de erro do reconhecimento que não se resolvem tentando de novo. */
+export function erroDefinitivoVoz(codigo: string): boolean {
+  return ["not-allowed", "service-not-allowed", "audio-capture"].includes(codigo);
 }
 
 export function pararLeitura() {
