@@ -21,6 +21,7 @@ import {
   Mic,
   Square,
   Volume2,
+  SkipForward,
   Palette,
   Settings,
   Rocket,
@@ -773,7 +774,16 @@ export default function EntrevistasPage() {
                         "Microfone pausado"
                       )}
                     </p>
-                    <div className="flex gap-2">
+                    {lendo && (
+                      <button
+                        onClick={pararLeitura}
+                        className="flex items-center gap-1.5 bg-brass hover:bg-brass-strong text-background px-4 py-2.5 rounded-xl transition font-semibold text-sm"
+                      >
+                        <SkipForward size={15} />
+                        Interromper e responder
+                      </button>
+                    )}
+                    <div className={lendo ? "hidden" : "flex gap-2"}>
                       <button
                         onClick={voz.ouvindo ? voz.parar : voz.iniciar}
                         disabled={loading || lendo}

@@ -133,6 +133,13 @@ export function prazoLeituraMs(texto: string): number {
   return 4000 + texto.length * 90;
 }
 
+/** Um pouco mais rápida que o normal (1), sem perder a naturalidade. */
+export const VELOCIDADE_FALA = 1.15;
+
+// Encerra a leitura em andamento. Chamado ao interromper, porque nem todo
+// navegador avisa o fim da fala quando ela é cancelada.
+let encerrarLeituraAtual: (() => void) | null = null;
+
 /**
  * Lê o texto em voz alta e resolve quando a leitura termina (ou é
  * interrompida). Usa a voz escolhida pelo usuário (pelo nome) ou, sem
@@ -142,9 +149,11 @@ export async function lerEmVozAlta(texto: string, nomeVoz?: string): Promise<voi
   if (!sinteseDisponivel()) return;
   const sintese = window.speechSynthesis;
   sintese.cancel();
+  encerrarLeituraAtual?.();
   const vozes = await carregarVozesPortugues();
   const fala = new SpeechSynthesisUtterance(texto);
   fala.lang = "pt-BR";
+  fala.rate = VELOCIDADE_FALA;
   const voz = vozes.find((v) => v.name === nomeVoz) ?? vozes[0];
   if (voz) {
     fala.voice = voz;
@@ -156,8 +165,10 @@ export async function lerEmVozAlta(texto: string, nomeVoz?: string): Promise<voi
       if (terminou) return;
       terminou = true;
       clearTimeout(seguranca);
+      if (encerrarLeituraAtual === fim) encerrarLeituraAtual = null;
       resolve();
     };
+    encerrarLeituraAtual = fim;
     const seguranca = setTimeout(fim, prazoLeituraMs(texto));
     fala.onend = fim;
     fala.onerror = fim;
@@ -170,8 +181,10 @@ export function erroDefinitivoVoz(codigo: string): boolean {
   return ["not-allowed", "service-not-allowed", "audio-capture"].includes(codigo);
 }
 
+/** Interrompe a leitura em andamento; a promessa de `lerEmVozAlta` resolve na hora. */
 export function pararLeitura() {
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }
+  encerrarLeituraAtual?.();
 }
