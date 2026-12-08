@@ -70,7 +70,7 @@ describe("validarEntradaDiagnostico", () => {
   it("aceita pedido de pergunta e de resultado", () => {
     expect(validarEntradaDiagnostico(corpo())).toEqual({
       ok: true,
-      dados: { area: "frontend", nivel: "junior", stack: ["TypeScript"], etapa: "pergunta", respostas: [], categoria: FRONT[0] },
+      dados: { area: "frontend", nivel: "junior", stack: ["TypeScript"], etapa: "pergunta", respostas: [], categoria: FRONT[0], tipo: "teorica" },
     });
     expect(
       validarEntradaDiagnostico(corpo({ etapa: "resultado", respostas: [resposta()] })).ok,
@@ -320,5 +320,50 @@ describe("stack do candidato (diagnóstico e entrevista)", () => {
       tipo: "comportamental", tema: TEMAS_COMPORTAMENTAIS[0],
     });
     expect(e.ok).toBe(false);
+  });
+});
+
+describe("perguntas de código no diagnóstico", () => {
+  const base = {
+    area: "backend", nivel: "junior", stack: ["Go"], etapa: "resultado",
+  };
+  const respCodigo = (extra = {}) => ({
+    categoria: CATEGORIAS.backend[4],
+    pergunta: "Complete o handler.",
+    resposta: "return c.JSON(200, x)",
+    tipo: "completar",
+    linguagem: "go",
+    codigo_inicial: "func h() {\n  // TODO\n}",
+    ...extra,
+  });
+
+  it("aceita resposta de código e guarda linguagem e código inicial", () => {
+    const r = validarEntradaDiagnostico({ ...base, respostas: [respCodigo()] });
+    expect(r.ok && r.dados.respostas[0]).toMatchObject({ tipo: "completar", linguagem: "go" });
+  });
+
+  it("resposta antiga sem tipo vira descritiva", () => {
+    const r = validarEntradaDiagnostico({
+      ...base,
+      respostas: [{ categoria: CATEGORIAS.backend[0], pergunta: "P", resposta: "R" }],
+    });
+    expect(r.ok && r.dados.respostas[0].tipo).toBe("teorica");
+  });
+
+  it.each([
+    ["tipo desconhecido", { tipo: "quiz" }, "Tipo de pergunta inválido."],
+    ["linguagem fora da lista", { linguagem: "cobol" }, "Linguagem de código inválida."],
+    ["código inicial grande demais", { codigo_inicial: "x".repeat(3001) }, "Código da pergunta inválido."],
+  ])("recusa %s", (_, extra, mensagem) => {
+    const r = validarEntradaDiagnostico({ ...base, respostas: [respCodigo(extra)] });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.erro).toBe(mensagem);
+  });
+
+  it("valida o tipo da próxima pergunta", () => {
+    const pedido = { ...base, etapa: "pergunta", respostas: [], categoria: CATEGORIAS.backend[4] };
+    expect(validarEntradaDiagnostico({ ...pedido, tipo: "codigo" }).ok).toBe(true);
+    const r = validarEntradaDiagnostico({ ...pedido, tipo: "prova" });
+    expect(r.ok).toBe(false);
   });
 });

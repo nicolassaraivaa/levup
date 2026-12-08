@@ -1,5 +1,7 @@
 import {
   CATEGORIAS,
+  LINGUAGENS_CODIGO,
+  MAX_CODIGO_INICIAL,
   MAX_STACK,
   NIVEL_LABEL,
   tecnologiaValida,
@@ -11,6 +13,7 @@ import {
   TEMAS_COMPORTAMENTAIS,
 } from "@/lib/entrevista";
 import type {
+  TipoPerguntaDiagnostico,
   CurriculoGerado,
   ObjetivoAnalise,
   RespostaDiagnostico,
@@ -129,6 +132,26 @@ export interface EntradaDiagnostico {
   etapa: "pergunta" | "resultado";
   respostas: RespostaDiagnostico[];
   categoria?: string;
+  /** Tipo da próxima pergunta (etapa "pergunta"). */
+  tipo?: TipoPerguntaDiagnostico;
+}
+
+const TIPOS_PERGUNTA = ["teorica", "codigo", "completar"] as const;
+
+/**
+ * Campos de código de uma resposta do diagnóstico. A linguagem e o código
+ * inicial vieram da IA, mas voltam do navegador, então também são conferidos.
+ */
+function validarCamposCodigo(r: Objeto): string | Pick<RespostaDiagnostico, "tipo" | "linguagem" | "codigo_inicial"> {
+  const tipo = r.tipo ?? "teorica";
+  if (!ehUmDe(tipo, TIPOS_PERGUNTA)) return "Tipo de pergunta inválido.";
+  if (tipo === "teorica") return { tipo };
+  if (!ehUmDe(r.linguagem, LINGUAGENS_CODIGO)) return "Linguagem de código inválida.";
+  const codigoInicial = r.codigo_inicial ?? "";
+  if (typeof codigoInicial !== "string" || codigoInicial.length > MAX_CODIGO_INICIAL) {
+    return "Código da pergunta inválido.";
+  }
+  return { tipo, linguagem: r.linguagem, codigo_inicial: codigoInicial };
 }
 
 export function validarEntradaDiagnostico(corpo: unknown): Resultado<EntradaDiagnostico> {
@@ -154,12 +177,21 @@ export function validarEntradaDiagnostico(corpo: unknown): Resultado<EntradaDiag
     if (!ehUmDe(r.categoria, competencias)) return falha("Competência inválida para essa área.");
     const erro = validarTextos(r);
     if (erro) return falha(erro);
-    respostas.push({ categoria: r.categoria, pergunta: r.pergunta as string, resposta: r.resposta as string });
+    const codigo = validarCamposCodigo(r);
+    if (typeof codigo === "string") return falha(codigo);
+    respostas.push({
+      categoria: r.categoria,
+      pergunta: r.pergunta as string,
+      resposta: r.resposta as string,
+      ...codigo,
+    });
   }
 
   if (etapa === "pergunta") {
     if (!ehUmDe(corpo.categoria, competencias)) return falha("Competência inválida para essa área.");
-    return sucesso({ area, nivel, stack, etapa, respostas, categoria: corpo.categoria });
+    const tipo = corpo.tipo ?? "teorica";
+    if (!ehUmDe(tipo, TIPOS_PERGUNTA)) return falha("Tipo de pergunta inválido.");
+    return sucesso({ area, nivel, stack, etapa, respostas, categoria: corpo.categoria, tipo });
   }
   return sucesso({ area, nivel, stack, etapa, respostas });
 }

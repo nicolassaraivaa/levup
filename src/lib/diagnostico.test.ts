@@ -7,6 +7,8 @@ import {
   nomeAtualCategoria,
   STACKS,
   tecnologiaValida,
+  tiposDoPlano,
+  competenciaPedeCodigo,
 } from "@/lib/diagnostico";
 
 describe("agregarHistoricoCategorias", () => {
@@ -123,5 +125,29 @@ describe("tecnologiaValida", () => {
     for (const [area, lista] of Object.entries(STACKS)) {
       for (const t of lista) expect(tecnologiaValida(area as keyof typeof STACKS, t)).toBe(true);
     }
+  });
+});
+
+describe("tiposDoPlano", () => {
+  it("a cada 3 perguntas, a terceira é de código, alternando completar e escrever", () => {
+    const plano = montarPlanoCategorias("backend", []);
+    const tipos = tiposDoPlano(plano);
+    expect(tipos).toHaveLength(plano.length);
+    tipos.forEach((t, i) => {
+      if (i % 3 !== 2) expect(t).toBe("teorica");
+    });
+    const codigo = tipos.filter((t) => t !== "teorica");
+    expect(codigo.length).toBeGreaterThanOrEqual(3);
+    expect(codigo[0]).toBe("completar");
+    expect(codigo[1]).toBe("codigo");
+  });
+
+  it("competência conceitual nunca vira pergunta de código", () => {
+    const plano = ["A", "B", "Git e fluxo de trabalho colaborativo", "C", "D", "SQL: queries e joins"];
+    expect(tiposDoPlano(plano)).toEqual([
+      "teorica", "teorica", "teorica", "teorica", "teorica", "completar",
+    ]);
+    expect(competenciaPedeCodigo("Comunicação de insights para o negócio")).toBe(false);
+    expect(competenciaPedeCodigo("Design de APIs REST")).toBe(true);
   });
 });

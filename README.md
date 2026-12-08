@@ -30,6 +30,7 @@ Quiz técnico adaptativo com no mínimo **15 perguntas**, calibrado pela área (
 - O pool de competências por área vive em `src/lib/diagnostico.ts` (`CATEGORIAS`), com 16 competências cada, todas independentes de tecnologia; `STACKS` traz as tecnologias sugeridas por área. Diagnósticos antigos, com nomes de competência que citavam uma tecnologia (ex.: "Express: rotas e middlewares"), são lidos com o nome novo, para o histórico continuar valendo.
 - `montarPlanoCategorias()` prioriza as competências com **pior média histórica** do usuário (agregada de diagnósticos anteriores via `agregarHistoricoCategorias()`), e dá uma segunda pergunta de reforço para os pontos mais fracos (média < 45) — ou seja, o sistema aprende com o histórico e foca mais nos gaps recorrentes a cada nova tentativa.
 - Perguntas e avaliação de cada resposta são geradas pela IA (`POST /api/diagnostico`).
+- **Perguntas de código:** a cada 3 perguntas, a terceira é prática (`tiposDoPlano()`), alternando **"Complete o código"** (um trecho realista com uma lacuna `TODO`) e **"Escreva o código"** (do zero ou a partir de uma assinatura), na linguagem da stack escolhida (ou em SQL, HTML ou CSS quando a competência pede). Competências conceituais (Git, publicação nas lojas, comunicação de insights...) ficam sempre descritivas. A resposta é escrita num editor estilo IDE (`src/components/EditorCodigo.tsx`, CodeMirror 6): destaque de sintaxe, números de linha, indentação automática e Tab. A IA corrige o código pela lógica, pelos casos de borda e pelo uso idiomático da stack; o código não é executado (executar código do usuário no servidor seria um risco de segurança).
 - Resultado salvo na tabela `diagnostics` (o banco guarda os 5 últimos **por área**, que são os usados para priorizar as perguntas).
 
 ### 2. Simulador de Entrevistas (`/entrevistas`)
@@ -90,7 +91,9 @@ src/
 ├── components/
 │   ├── Sidebar.tsx      # nav responsiva (fixa em desktop, drawer em mobile)
 │   ├── AuthShell.tsx    # layout split-screen de login/cadastro
-│   └── ObjetivoSelect.tsx
+│   ├── ObjetivoSelect.tsx
+│   ├── StackSelect.tsx    # escolha das tecnologias do candidato
+│   └── EditorCodigo.tsx   # editor de código das perguntas práticas (CodeMirror 6)
 ├── lib/
 │   ├── anthropic.ts     # client da Anthropic SDK + gerarJson() (JSON com nova tentativa)
 │   ├── auth.ts          # exigirUsuario(): 401 nas rotas de API sem sessão
@@ -207,7 +210,7 @@ Abra [http://localhost:3000](http://localhost:3000).
 
 ### Testes
 
-`npm test` roda 386 testes (Vitest, em 17 arquivos; contagem de 08/12/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
+`npm test` roda 397 testes (Vitest, em 17 arquivos; contagem de 08/12/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
 
 | Arquivo | O que cobre |
 |---|---|

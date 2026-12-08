@@ -138,7 +138,7 @@ describe("entrada válida continua passando", () => {
     const res = await diagnostico(requisicao(diag({ respostas: [respDiag] })));
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ pergunta: "O que é o box model?", categoria: FRONT[0] });
+    expect(await res.json()).toEqual({ pergunta: "O que é o box model?", categoria: FRONT[0], tipo: "teorica" });
     expect(create).toHaveBeenCalledTimes(1);
   });
 

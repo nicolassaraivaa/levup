@@ -164,3 +164,52 @@ describe("stack do candidato no prompt", () => {
     expect(params.system).toContain((corpo.stack as string[])[0]);
   });
 });
+
+describe("diagnóstico com perguntas de código", () => {
+  const pedido = (tipo: string) => ({
+    area: "backend", nivel: "junior", stack: ["Java (Spring Boot)"], etapa: "pergunta",
+    respostas: [], categoria: CATEGORIAS.backend[5], tipo,
+  });
+
+  it("devolve enunciado, linguagem e código inicial do exercício", async () => {
+    create.mockResolvedValueOnce(resposta(JSON.stringify({
+      pergunta: "Complete o tratamento de erro.", linguagem: "java",
+      codigo_inicial: "class A {\n  // TODO: complete aqui\n}",
+    })));
+
+    const res = await diagnostico(requisicao(pedido("completar")));
+
+    expect(await res.json()).toEqual({
+      pergunta: "Complete o tratamento de erro.",
+      categoria: CATEGORIAS.backend[5],
+      tipo: "completar",
+      linguagem: "java",
+      codigo_inicial: "class A {\n  // TODO: complete aqui\n}",
+    });
+    expect((create.mock.calls[0][0] as Params).system).toMatch(/COMPLETAR CÓDIGO/);
+  });
+
+  it("pede de novo quando o 'completar' vem sem TODO ou com linguagem fora da lista", async () => {
+    create
+      .mockResolvedValueOnce(resposta(JSON.stringify({ pergunta: "P", linguagem: "java", codigo_inicial: "class A {}" })))
+      .mockResolvedValueOnce(resposta(JSON.stringify({ pergunta: "P", linguagem: "cobol", codigo_inicial: "// TODO" })));
+
+    const res = await diagnostico(requisicao(pedido("completar")));
+
+    expect(res.status).toBe(502);
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it("manda o código do candidato para a correção, em bloco de código", async () => {
+    await diagnostico(requisicao({
+      area: "backend", nivel: "junior", stack: ["Go"], etapa: "resultado",
+      respostas: [{
+        categoria: CATEGORIAS.backend[4], pergunta: "Escreva o handler.", resposta: "func h() { MARCA_DO_CODIGO }",
+        tipo: "codigo", linguagem: "go", codigo_inicial: "func h() {}",
+      }],
+    }));
+    const params = create.mock.calls[0][0] as Params;
+    expect(textoDasMensagens(params)).toContain("```go\nfunc h() { MARCA_DO_CODIGO }\n```");
+    expect(params.system).toMatch(/não foi executado/);
+  });
+});

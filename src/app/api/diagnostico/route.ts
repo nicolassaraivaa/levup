@@ -1,10 +1,61 @@
 import { gerarJson, REGRA_CONTEUDO_DO_CANDIDATO } from "@/lib/anthropic";
 import { exigirUsuario } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
-import type { ResultadoDiagnostico } from "@/lib/types";
-import { descreverStack, NIVEL_LABEL } from "@/lib/diagnostico";
+import type {
+  RespostaDiagnostico,
+  ResultadoDiagnostico,
+  TipoPerguntaDiagnostico,
+} from "@/lib/types";
+import {
+  descreverStack,
+  LINGUAGENS_CODIGO,
+  MAX_CODIGO_INICIAL,
+  NIVEL_LABEL,
+} from "@/lib/diagnostico";
 import { lerCorpo, validarEntradaDiagnostico } from "@/lib/validacaoEntrada";
 import { perguntaValida } from "@/lib/validacaoIa";
+
+interface PerguntaGerada {
+  pergunta: string;
+  linguagem?: string;
+  codigo_inicial?: string;
+}
+
+/** Bloco de código em markdown, para o histórico e para a correção. */
+function blocoCodigo(linguagem: string | undefined, codigo: string) {
+  return "```" + (linguagem ?? "") + "\n" + codigo + "\n```";
+}
+
+/** Como a pergunta aparece no histórico enviado à IA (com o código, se houver). */
+function perguntaNoHistorico(r: RespostaDiagnostico) {
+  if (!r.tipo || r.tipo === "teorica" || !r.codigo_inicial) return r.pergunta;
+  return `${r.pergunta}\n\n${blocoCodigo(r.linguagem, r.codigo_inicial)}`;
+}
+
+function respostaNoHistorico(r: RespostaDiagnostico) {
+  if (!r.tipo || r.tipo === "teorica") return r.resposta;
+  return blocoCodigo(r.linguagem, r.resposta);
+}
+
+const ROTULO_TIPO: Record<TipoPerguntaDiagnostico, string> = {
+  teorica: "descritiva",
+  codigo: "escrever código",
+  completar: "completar código",
+};
+
+/** Instruções do exercício de código (o enunciado e o código vão em JSON). */
+function instrucoesCodigo(tipo: "codigo" | "completar") {
+  const comum = `- O enunciado ("pergunta") tem até 3 frases e diz exatamente o que o código deve fazer, com um exemplo de entrada e saída quando fizer sentido. Não inclua a solução.
+- Use a linguagem da stack do candidato. Se a competência pedir outra linguagem (SQL para banco de dados, HTML ou CSS para marcação e estilo), use essa.
+- "linguagem" é um destes valores: ${LINGUAGENS_CODIGO.join(", ")}.
+- Em "codigo_inicial", use \\n para quebrar linha e indente o código como num editor.`;
+  if (tipo === "completar") {
+    return `Tipo do exercício: COMPLETAR CÓDIGO. Escreva em "codigo_inicial" um trecho curto (5 a 25 linhas) e realista, com UMA lacuna marcada por um comentário contendo "TODO" na sintaxe da linguagem (ex.: "// TODO: complete aqui"), que o candidato deve substituir pelo código que falta. O resto do trecho deve estar correto.
+${comum}`;
+  }
+  return `Tipo do exercício: ESCREVER CÓDIGO. Peça uma função ou um trecho pequeno (a solução esperada tem até cerca de 20 linhas). Em "codigo_inicial", dê só o esqueleto (assinatura da função, classe vazia) ou deixe "" se não fizer sentido.
+${comum}`;
+}
 
 export async function POST(req: NextRequest) {
   const { erro } = await exigirUsuario("diagnostico");
@@ -14,36 +65,41 @@ export async function POST(req: NextRequest) {
   if (!entrada.ok) {
     return NextResponse.json({ error: entrada.erro }, { status: 400 });
   }
-  const { area, nivel, stack, etapa, respostas, categoria } = entrada.dados;
+  const { area, nivel, stack, etapa, respostas, categoria, tipo } = entrada.dados;
   const stackTexto = descreverStack(stack);
 
   const nivelLabel = NIVEL_LABEL[nivel] ?? "júnior";
 
   try {
     if (etapa === "pergunta") {
-      const { pergunta } = await gerarJson<{ pergunta: string }>(
+      const ehCodigo = tipo === "codigo" || tipo === "completar";
+      const gerada = await gerarJson<PerguntaGerada>(
         {
-          max_tokens: 512,
+          max_tokens: ehCodigo ? 1500 : 512,
           system: `Você é um avaliador técnico especializado em ${area}, entrevistando candidatos para vagas de nível ${nivelLabel}.
 
 O candidato trabalha com: ${stackTexto}. Formule a pergunta nessa stack: use a linguagem, o framework e as ferramentas dela nos termos e exemplos. Se a competência não depender de tecnologia (ex.: Git, SQL, lógica), pergunte de forma geral.
 
-Sua tarefa é gerar UMA pergunta técnica sobre o tema: "${categoria}".
+Sua tarefa é gerar UMA ${ehCodigo ? "questão prática de código" : "pergunta técnica"} sobre o tema: "${categoria}".
 
 Regras:
 - Calibre a dificuldade para o nível ${nivelLabel}: nem trivial demais, nem avançada demais para esse nível.
-- Foque em conceitos práticos do dia a dia de quem trabalha com "${categoria}".
+- Foque em situações práticas do dia a dia de quem trabalha com "${categoria}".
 - Se esse tema já apareceu antes nesta sessão (veja o histórico), faça uma pergunta mais profunda ou um ângulo diferente do mesmo tema, nunca repita a mesma pergunta.
 - Seja direto e claro, uma única pergunta, sem explicações, sem numeração, sem mencionar o nome do tema.
-
-Responda APENAS em JSON válido, sem markdown: { "pergunta": "a pergunta" }
+${ehCodigo ? `\n${instrucoesCodigo(tipo)}\n` : ""}
+Responda APENAS em JSON válido, sem markdown: ${
+            ehCodigo
+              ? `{ "pergunta": "o enunciado", "linguagem": "a linguagem", "codigo_inicial": "o código" }`
+              : `{ "pergunta": "a pergunta" }`
+          }
 
 ${REGRA_CONTEUDO_DO_CANDIDATO}`,
           messages: [
             ...respostas
               .map((r) => [
-                { role: "assistant" as const, content: r.pergunta },
-                { role: "user" as const, content: r.resposta },
+                { role: "assistant" as const, content: perguntaNoHistorico(r) },
+                { role: "user" as const, content: respostaNoHistorico(r) },
               ])
               .flat(),
             {
@@ -56,9 +112,24 @@ ${REGRA_CONTEUDO_DO_CANDIDATO}`,
           ],
         },
         "Pergunta do diagnóstico",
-        (d) => perguntaValida(d.pergunta),
+        (d) =>
+          perguntaValida(d.pergunta) &&
+          (!ehCodigo ||
+            ((LINGUAGENS_CODIGO as readonly string[]).includes(d.linguagem ?? "") &&
+              typeof d.codigo_inicial === "string" &&
+              d.codigo_inicial.length <= MAX_CODIGO_INICIAL &&
+              (tipo !== "completar" || /TODO/.test(d.codigo_inicial)))),
       );
-      return NextResponse.json({ pergunta: pergunta.trim(), categoria });
+      if (!ehCodigo) {
+        return NextResponse.json({ pergunta: gerada.pergunta.trim(), categoria, tipo: "teorica" });
+      }
+      return NextResponse.json({
+        pergunta: gerada.pergunta.trim(),
+        categoria,
+        tipo,
+        linguagem: gerada.linguagem,
+        codigo_inicial: gerada.codigo_inicial,
+      });
     }
 
     if (etapa === "resultado") {
@@ -68,6 +139,8 @@ ${REGRA_CONTEUDO_DO_CANDIDATO}`,
           system: `Você é um avaliador técnico sênior especializado em ${area}, avaliando candidatos para vagas de nível ${nivelLabel} que trabalham com ${stackTexto}. Avalie as respostas pelas práticas dessa stack; nas recomendações, cite recursos e conceitos dela.
 
 Você recebeu um diagnóstico estruturado com ${respostas.length} perguntas. Algumas competências podem ter sido perguntadas mais de uma vez (isso acontece quando o candidato já mostrou fragilidade nesse tema em diagnósticos anteriores, e o sistema aprofunda a checagem). Avalie CADA resposta individualmente considerando o nível ${nivelLabel} como referência, e depois consolide o resultado geral.
+
+Algumas perguntas são de código ("escrever código" ou "completar código"). Nelas, avalie se a solução resolve o enunciado (correção e casos de borda), a clareza e o uso idiomático da linguagem e da stack. O código não foi executado: raciocine sobre ele. Pequenos deslizes de sintaxe pesam menos que erros de lógica; em "completar código", avalie só o que o candidato escreveu no lugar do TODO e se o trecho ficou coerente.
 
 Responda APENAS em JSON válido com essa estrutura exata:
 {
@@ -88,10 +161,16 @@ ${REGRA_CONTEUDO_DO_CANDIDATO}`,
             {
               role: "user",
               content: `Diagnóstico de ${area} (${stackTexto}) — nível alvo: ${nivelLabel}\n\n${respostas
-                .map(
-                  (r, i) =>
-                    `${i + 1}. [${r.categoria}]\nPergunta: ${r.pergunta}\nResposta do candidato: ${r.resposta}`,
-                )
+                .map((r, i) => {
+                  const tipoResposta = r.tipo ?? "teorica";
+                  if (tipoResposta === "teorica") {
+                    return `${i + 1}. [${r.categoria}] (${ROTULO_TIPO.teorica})\nPergunta: ${r.pergunta}\nResposta do candidato: ${r.resposta}`;
+                  }
+                  const fornecido = r.codigo_inicial
+                    ? `\nCódigo fornecido na pergunta:\n${blocoCodigo(r.linguagem, r.codigo_inicial)}`
+                    : "";
+                  return `${i + 1}. [${r.categoria}] (${ROTULO_TIPO[tipoResposta]}, ${r.linguagem})\nEnunciado: ${r.pergunta}${fornecido}\nCódigo do candidato:\n${blocoCodigo(r.linguagem, r.resposta)}`;
+                })
                 .join("\n\n")}\n\nGere o relatório final.`,
             },
           ],

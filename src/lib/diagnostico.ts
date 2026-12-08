@@ -1,3 +1,5 @@
+import type { TipoPerguntaDiagnostico } from "@/lib/types";
+
 export type AreaDiagnostico = "frontend" | "backend" | "fullstack" | "mobile" | "dados";
 export type NivelAlvo = "estagio" | "junior" | "pleno";
 
@@ -194,6 +196,80 @@ export function tecnologiaValida(area: AreaDiagnostico, tecnologia: string): boo
 export function descreverStack(stack: string[]): string {
   return stack.join(", ");
 }
+
+// ---------------------------------------------------------------------------
+// Perguntas de código
+// ---------------------------------------------------------------------------
+
+/**
+ * Competências que se avaliam melhor por explicação do que por código (fluxo
+ * de trabalho, decisões de arquitetura, processos). Ficam sempre descritivas.
+ */
+const COMPETENCIAS_CONCEITUAIS = new Set([
+  "Git e fluxo de trabalho colaborativo",
+  "Performance no frontend",
+  "Cache e performance de APIs",
+  "Arquitetura e boas práticas",
+  "Performance e escalabilidade no backend",
+  "Permissões e recursos nativos",
+  "Performance e otimização mobile",
+  "Notificações push",
+  "Publicação nas lojas (build, versionamento)",
+  "Boas práticas e organização de código",
+  "Probabilidade e inferência estatística",
+  "Visualização de dados e dashboards",
+  "Data warehouse e modelagem dimensional",
+  "Ferramentas de BI e camada semântica",
+  "Fundamentos de machine learning",
+  "Avaliação de modelos e métricas",
+  "Qualidade e governança de dados",
+  "Comunicação de insights para o negócio",
+]);
+
+export function competenciaPedeCodigo(categoria: string): boolean {
+  return !COMPETENCIAS_CONCEITUAIS.has(categoria);
+}
+
+/**
+ * Tipo de cada pergunta do plano: a cada 3 perguntas, a terceira é de código
+ * (alternando "completar" e "codigo"), se a competência permitir; as outras
+ * são descritivas. Num plano de 15 perguntas, isso dá até 5 de código.
+ */
+export function tiposDoPlano(plano: string[]): TipoPerguntaDiagnostico[] {
+  let codigos = 0;
+  return plano.map((categoria, i) => {
+    if (i % 3 !== 2 || !competenciaPedeCodigo(categoria)) return "teorica";
+    return codigos++ % 2 === 0 ? "completar" : "codigo";
+  });
+}
+
+/** Linguagens que o editor destaca e que a IA pode usar nos exercícios. */
+export const LINGUAGENS_CODIGO = [
+  "javascript",
+  "typescript",
+  "jsx",
+  "tsx",
+  "python",
+  "java",
+  "csharp",
+  "go",
+  "php",
+  "ruby",
+  "kotlin",
+  "swift",
+  "dart",
+  "rust",
+  "cpp",
+  "c",
+  "sql",
+  "html",
+  "css",
+  "r",
+] as const;
+export type LinguagemCodigo = (typeof LINGUAGENS_CODIGO)[number];
+
+/** Tamanho máximo do código que acompanha o enunciado. */
+export const MAX_CODIGO_INICIAL = 3000;
 
 export const MINIMO_PERGUNTAS = 15;
 

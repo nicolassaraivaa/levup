@@ -49,10 +49,18 @@ export interface AnaliseLinkedIn {
 
 export type NivelAlvo = "estagio" | "junior" | "pleno";
 
+/** Descritiva, escrever código do zero ou completar um trecho com lacuna. */
+export type TipoPerguntaDiagnostico = "teorica" | "codigo" | "completar";
+
 export interface RespostaDiagnostico {
   categoria: string;
   pergunta: string;
   resposta: string;
+  /** Ausente em diagnósticos antigos: equivale a "teorica". */
+  tipo?: TipoPerguntaDiagnostico;
+  /** Só nas perguntas de código. */
+  linguagem?: string;
+  codigo_inicial?: string;
 }
 
 export interface CategoriaScoreDiagnostico {

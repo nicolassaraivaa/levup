@@ -3,16 +3,23 @@
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
-import type { Profile, ResultadoDiagnostico, RespostaDiagnostico } from "@/lib/types";
+import type {
+  Profile,
+  ResultadoDiagnostico,
+  RespostaDiagnostico,
+  TipoPerguntaDiagnostico,
+} from "@/lib/types";
 import {
   MINIMO_PERGUNTAS,
   agregarHistoricoCategorias,
   montarPlanoCategorias,
+  tiposDoPlano,
   type AreaDiagnostico,
   type NivelAlvo,
 } from "@/lib/diagnostico";
 import { mensagemDeErro } from "@/lib/mensagensErro";
 import { LIMITES } from "@/lib/validacaoEntrada";
+import dynamic from "next/dynamic";
 import Sidebar from "@/components/Sidebar";
 import StackSelect from "@/components/StackSelect";
 import {
@@ -30,7 +37,45 @@ import {
   AlertCircle,
   ArrowRight,
   Compass,
+  Code2,
+  RotateCcw,
 } from "lucide-react";
+
+const EditorCodigo = dynamic(() => import("@/components/EditorCodigo"), {
+  ssr: false,
+  loading: () => (
+    <div className="h-[240px] rounded-xl border border-hairline-strong bg-background animate-pulse" />
+  ),
+});
+
+interface PerguntaCodigo {
+  tipo: "codigo" | "completar";
+  linguagem: string;
+  codigoInicial: string;
+}
+
+const NOME_LINGUAGEM: Record<string, string> = {
+  javascript: "JavaScript",
+  typescript: "TypeScript",
+  jsx: "JSX",
+  tsx: "TSX",
+  python: "Python",
+  java: "Java",
+  csharp: "C#",
+  go: "Go",
+  php: "PHP",
+  ruby: "Ruby",
+  kotlin: "Kotlin",
+  swift: "Swift",
+  dart: "Dart",
+  rust: "Rust",
+  cpp: "C++",
+  c: "C",
+  sql: "SQL",
+  html: "HTML",
+  css: "CSS",
+  r: "R",
+};
 
 async function postDiagnostico(body: object) {
   const res = await fetch("/api/diagnostico", {
@@ -93,6 +138,11 @@ export default function DiagnosticoPage() {
   const [stack, setStack] = useState<string[]>([]);
   const [perguntaAtual, setPerguntaAtual] = useState("");
   const [categoriaAtual, setCategoriaAtual] = useState("");
+  const [tiposPlano, setTiposPlano] = useState<TipoPerguntaDiagnostico[]>([]);
+  // Pergunta atual de código (null = pergunta descritiva).
+  const [perguntaCodigo, setPerguntaCodigo] = useState<PerguntaCodigo | null>(null);
+  // Muda para remontar o editor (novo exercício ou "restaurar código inicial").
+  const [versaoEditor, setVersaoEditor] = useState(0);
   const [resposta, setResposta] = useState("");
   const [respostas, setRespostas] = useState<RespostaDiagnostico[]>([]);
   const [planoCategorias, setPlanoCategorias] = useState<string[]>([]);
@@ -153,6 +203,8 @@ export default function DiagnosticoPage() {
         agregarHistoricoCategorias(historico),
       );
       setPlanoCategorias(plano);
+      const tipos = tiposDoPlano(plano);
+      setTiposPlano(tipos);
 
       const data = await postDiagnostico({
         area: areaSelecionada,
@@ -161,8 +213,9 @@ export default function DiagnosticoPage() {
         etapa: "pergunta",
         respostas: [],
         categoria: plano[0],
+        tipo: tipos[0],
       });
-      setPerguntaAtual(data.pergunta);
+      mostrarPergunta(data);
       setCategoriaAtual(plano[0]);
     } catch (err) {
       setErro(mensagemDeErro(err));
@@ -172,14 +225,54 @@ export default function DiagnosticoPage() {
     }
   }
 
+  /** Mostra a pergunta recebida da rota; nas de código, prepara o editor. */
+  function mostrarPergunta(data: {
+    pergunta: string;
+    tipo?: TipoPerguntaDiagnostico;
+    linguagem?: string;
+    codigo_inicial?: string;
+  }) {
+    setPerguntaAtual(data.pergunta);
+    if ((data.tipo === "codigo" || data.tipo === "completar") && data.linguagem) {
+      const codigoInicial = data.codigo_inicial ?? "";
+      setPerguntaCodigo({ tipo: data.tipo, linguagem: data.linguagem, codigoInicial });
+      setResposta(codigoInicial);
+    } else {
+      setPerguntaCodigo(null);
+      setResposta("");
+    }
+    setVersaoEditor((v) => v + 1);
+  }
+
+  function restaurarCodigo() {
+    if (!perguntaCodigo) return;
+    setResposta(perguntaCodigo.codigoInicial);
+    setVersaoEditor((v) => v + 1);
+  }
+
+  // Na de código, a resposta precisa mudar o código inicial; em todas, cabe no limite.
+  const respostaPronta =
+    resposta.trim() !== "" &&
+    resposta.length <= LIMITES.textoResposta &&
+    (!perguntaCodigo || resposta.trim() !== perguntaCodigo.codigoInicial.trim());
+
   async function responderPergunta() {
-    if (!resposta.trim()) return;
+    if (!respostaPronta) return;
     setLoading(true);
     setErro("");
 
     const novasRespostas: RespostaDiagnostico[] = [
       ...respostas,
-      { categoria: categoriaAtual, pergunta: perguntaAtual, resposta },
+      perguntaCodigo
+        ? {
+            categoria: categoriaAtual,
+            pergunta: perguntaAtual,
+            resposta,
+            tipo: perguntaCodigo.tipo,
+            linguagem: perguntaCodigo.linguagem,
+            codigo_inicial: perguntaCodigo.codigoInicial,
+          }
+        : { categoria: categoriaAtual, pergunta: perguntaAtual, resposta, tipo: "teorica" },
     ];
     setRespostas(novasRespostas);
     setResposta("");
@@ -218,8 +311,9 @@ export default function DiagnosticoPage() {
           etapa: "pergunta",
           respostas: novasRespostas,
           categoria: proximaCategoria,
+          tipo: tiposPlano[novasRespostas.length],
         });
-        setPerguntaAtual(data.pergunta);
+        mostrarPergunta(data);
         setCategoriaAtual(proximaCategoria);
       }
     } catch (err) {
@@ -239,6 +333,8 @@ export default function DiagnosticoPage() {
     setResposta("");
     setRespostas([]);
     setPlanoCategorias([]);
+    setTiposPlano([]);
+    setPerguntaCodigo(null);
     setResultado(null);
   }
 
@@ -342,15 +438,15 @@ export default function DiagnosticoPage() {
 
         {etapa === "quiz" && (
           <div>
-            <div className="mb-6 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-ink flex items-center gap-2.5">
+            <div className="mb-6 flex items-center justify-between gap-x-4 gap-y-1 flex-wrap">
+              <h2 className="text-xl font-bold text-ink flex items-center gap-x-2.5 gap-y-0.5 flex-wrap">
                 <Target size={20} className="text-brass" />
                 Diagnóstico — {areaSelecionada}
                 <span className="text-ink-faint text-sm font-normal">
                   {stack.join(", ")}
                 </span>
               </h2>
-              <span className="text-ink-muted text-sm">
+              <span className="text-ink-muted text-sm whitespace-nowrap">
                 Pergunta {respostas.length + 1} de {totalPerguntas}
               </span>
             </div>
@@ -386,28 +482,74 @@ export default function DiagnosticoPage() {
             ) : (
               <div>
                 <div className="bg-surface border border-hairline rounded-2xl p-6 mb-6">
-                  {categoriaAtual && (
-                    <p className="font-mono text-xs uppercase tracking-wide text-brass mb-3">
-                      {categoriaAtual}
-                    </p>
-                  )}
+                  <div className="flex items-center gap-2 flex-wrap mb-3">
+                    {categoriaAtual && (
+                      <p className="font-mono text-xs uppercase tracking-wide text-brass">
+                        {categoriaAtual}
+                      </p>
+                    )}
+                    {perguntaCodigo && (
+                      <span className="flex items-center gap-1 rounded-full border border-brass/40 bg-brass-wash px-2.5 py-0.5 text-xs font-medium text-brass-strong">
+                        <Code2 size={12} />
+                        {perguntaCodigo.tipo === "completar"
+                          ? "Complete o código"
+                          : "Escreva o código"}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-ink text-lg leading-relaxed">
                     {perguntaAtual}
                   </p>
                 </div>
 
-                <textarea
-                  value={resposta}
-                  onChange={(e) => setResposta(e.target.value)}
-                  placeholder="Digite sua resposta aqui..."
-                  maxLength={LIMITES.textoResposta}
-                  rows={5}
-                  className="w-full bg-surface border border-hairline-strong rounded-xl px-4 py-3 text-ink placeholder-ink-faint focus:outline-none focus:border-brass transition resize-none mb-4"
-                />
+                {perguntaCodigo ? (
+                  <div className="mb-4">
+                    <div className="flex items-center justify-between gap-3 mb-2">
+                      <span className="font-mono text-xs text-ink-faint">
+                        {NOME_LINGUAGEM[perguntaCodigo.linguagem] ?? perguntaCodigo.linguagem}
+                        {perguntaCodigo.tipo === "completar" &&
+                          " · substitua o TODO pelo código que falta"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={restaurarCodigo}
+                        className="flex items-center gap-1 text-xs text-ink-faint hover:text-ink transition shrink-0"
+                      >
+                        <RotateCcw size={12} />
+                        Restaurar código inicial
+                      </button>
+                    </div>
+                    <EditorCodigo
+                      key={versaoEditor}
+                      valorInicial={resposta}
+                      linguagem={perguntaCodigo.linguagem}
+                      onChange={setResposta}
+                      rotulo="Editor de código da resposta"
+                    />
+                    <p
+                      className={`text-xs mt-1.5 ${
+                        resposta.length > LIMITES.textoResposta ? "text-rust" : "text-ink-faint"
+                      }`}
+                    >
+                      {resposta.length > LIMITES.textoResposta
+                        ? `O código passa do limite de ${LIMITES.textoResposta.toLocaleString("pt-BR")} caracteres.`
+                        : "Tab indenta · o código é avaliado pela lógica e pelas boas práticas, sem ser executado"}
+                    </p>
+                  </div>
+                ) : (
+                  <textarea
+                    value={resposta}
+                    onChange={(e) => setResposta(e.target.value)}
+                    placeholder="Digite sua resposta aqui..."
+                    maxLength={LIMITES.textoResposta}
+                    rows={5}
+                    className="w-full bg-surface border border-hairline-strong rounded-xl px-4 py-3 text-ink placeholder-ink-faint focus:outline-none focus:border-brass transition resize-none mb-4"
+                  />
+                )}
 
                 <button
                   onClick={responderPergunta}
-                  disabled={!resposta.trim() || loading}
+                  disabled={!respostaPronta || loading}
                   className="w-full bg-brass hover:bg-brass-strong disabled:opacity-50 text-background font-semibold py-3 rounded-xl transition flex items-center justify-center gap-2"
                 >
                   {respostas.length + 1 >= totalPerguntas
