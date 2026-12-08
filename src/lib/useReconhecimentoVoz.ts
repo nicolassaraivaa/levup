@@ -2,11 +2,53 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
+  carregarVozesPortugues,
   construtorReconhecimento,
   mensagemErroVoz,
   vozDisponivel,
   type ReconhecedorFala,
 } from "@/lib/voz";
+
+const CHAVE_VOZ = "levup.voz";
+
+/**
+ * Vozes em português do navegador (da mais natural para a menos natural) e a
+ * voz escolhida pelo usuário, guardada neste navegador.
+ */
+export function useVozesPortugues() {
+  const [vozes, setVozes] = useState<SpeechSynthesisVoice[]>([]);
+  const [escolhida, setEscolhida] = useState("");
+
+  useEffect(() => {
+    let ativo = true;
+    carregarVozesPortugues().then((lista) => {
+      if (!ativo) return;
+      let salva = "";
+      try {
+        salva = localStorage.getItem(CHAVE_VOZ) ?? "";
+      } catch {}
+      setVozes(lista);
+      setEscolhida(salva);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  const escolher = useCallback((nome: string) => {
+    setEscolhida(nome);
+    try {
+      localStorage.setItem(CHAVE_VOZ, nome);
+    } catch {}
+  }, []);
+
+  // Voz salva que não existe mais neste navegador: volta para a mais natural.
+  const nomeVoz = vozes.some((v) => v.name === escolhida)
+    ? escolhida
+    : (vozes[0]?.name ?? "");
+
+  return { vozes, nomeVoz, escolher };
+}
 
 const nadaParaAssinar = () => () => {};
 

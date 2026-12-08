@@ -68,18 +68,78 @@ export function mensagemErroVoz(codigo: string): string {
   }
 }
 
-/** Lê o texto em voz alta com uma voz em português, se o navegador tiver. */
-export function lerEmVozAlta(texto: string) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+/** O que importa de uma voz do navegador para escolher a mais natural. */
+export interface DadosVoz {
+  name: string;
+  lang: string;
+  localService: boolean;
+}
+
+/**
+ * Nota de "naturalidade" de uma voz em português. As vozes neurais dos
+ * navegadores (Microsoft "Natural"/"Online" no Edge, "Google" no Chrome,
+ * "Premium"/"Aprimorada" no Safari) soam muito mais humanas que as vozes
+ * locais básicas do sistema. Vozes que não são de português ficam de fora (-1).
+ */
+export function pontuarVoz(voz: DadosVoz): number {
+  const lang = voz.lang.toLowerCase().replace("_", "-");
+  if (!lang.startsWith("pt")) return -1;
+  const nome = voz.name.toLowerCase();
+  let nota = lang === "pt-br" ? 10 : 0;
+  if (/natural|neural/.test(nome)) nota += 8;
+  if (/online/.test(nome)) nota += 4;
+  if (/premium|aprimorad|enhanced|siri/.test(nome)) nota += 6;
+  if (/google/.test(nome)) nota += 5;
+  if (!voz.localService) nota += 2;
+  return nota;
+}
+
+/** Vozes em português, da mais natural para a menos natural. */
+export function ordenarVozes<T extends DadosVoz>(vozes: T[]): T[] {
+  return vozes
+    .filter((v) => pontuarVoz(v) >= 0)
+    .sort((a, b) => pontuarVoz(b) - pontuarVoz(a) || a.name.localeCompare(b.name));
+}
+
+function sinteseDisponivel() {
+  return typeof window !== "undefined" && "speechSynthesis" in window;
+}
+
+/**
+ * As vozes chegam depois que a página abre (evento voiceschanged); sem esperar,
+ * o navegador usa a voz padrão do sistema, a mais robótica.
+ */
+export function carregarVozesPortugues(): Promise<SpeechSynthesisVoice[]> {
+  if (!sinteseDisponivel()) return Promise.resolve([]);
+  const sintese = window.speechSynthesis;
+  const atuais = sintese.getVoices();
+  if (atuais.length > 0) return Promise.resolve(ordenarVozes(atuais));
+  return new Promise((resolve) => {
+    const terminar = () => {
+      sintese.removeEventListener("voiceschanged", terminar);
+      resolve(ordenarVozes(sintese.getVoices()));
+    };
+    sintese.addEventListener("voiceschanged", terminar);
+    setTimeout(terminar, 1500);
+  });
+}
+
+/**
+ * Lê o texto em voz alta. Usa a voz escolhida pelo usuário (pelo nome) ou,
+ * sem escolha, a voz em português mais natural do navegador.
+ */
+export async function lerEmVozAlta(texto: string, nomeVoz?: string) {
+  if (!sinteseDisponivel()) return;
   const sintese = window.speechSynthesis;
   sintese.cancel();
+  const vozes = await carregarVozesPortugues();
   const fala = new SpeechSynthesisUtterance(texto);
   fala.lang = "pt-BR";
-  const vozes = sintese.getVoices();
-  const voz =
-    vozes.find((v) => v.lang.toLowerCase() === "pt-br") ??
-    vozes.find((v) => v.lang.toLowerCase().startsWith("pt"));
-  if (voz) fala.voice = voz;
+  const voz = vozes.find((v) => v.name === nomeVoz) ?? vozes[0];
+  if (voz) {
+    fala.voice = voz;
+    fala.lang = voz.lang;
+  }
   sintese.speak(fala);
 }
 

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { juntarTranscricao, mensagemErroVoz, vozDisponivel } from "@/lib/voz";
+import {
+  juntarTranscricao,
+  mensagemErroVoz,
+  ordenarVozes,
+  pontuarVoz,
+  vozDisponivel,
+} from "@/lib/voz";
 
 describe("juntarTranscricao", () => {
   it("acrescenta o trecho com um espaço", () => {
@@ -42,5 +48,31 @@ describe("mensagemErroVoz", () => {
 describe("vozDisponivel", () => {
   it("é falso fora do navegador", () => {
     expect(vozDisponivel()).toBe(false);
+  });
+});
+
+describe("ordenarVozes", () => {
+  const voz = (name: string, lang: string, localService = true) => ({ name, lang, localService });
+  const vozes = [
+    voz("Samantha", "en-US"),
+    voz("Luciana", "pt-BR"),
+    voz("Joana", "pt-PT"),
+    voz("Google português do Brasil", "pt-BR", false),
+    voz("Microsoft Francisca Online (Natural) - Portuguese (Brazil)", "pt-BR", false),
+    voz("Luciana (Aprimorada)", "pt_BR"),
+  ];
+
+  it("deixa só português e põe as vozes neurais/naturais primeiro", () => {
+    expect(ordenarVozes(vozes).map((v) => v.name)).toEqual([
+      "Microsoft Francisca Online (Natural) - Portuguese (Brazil)",
+      "Google português do Brasil",
+      "Luciana (Aprimorada)",
+      "Luciana",
+      "Joana",
+    ]);
+  });
+
+  it("ignora voz que não é de português", () => {
+    expect(pontuarVoz(voz("Samantha", "en-US"))).toBe(-1);
   });
 });

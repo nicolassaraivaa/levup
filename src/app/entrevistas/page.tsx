@@ -15,7 +15,7 @@ import {
 import { mensagemDeErro } from "@/lib/mensagensErro";
 import { LIMITES } from "@/lib/validacaoEntrada";
 import { juntarTranscricao, lerEmVozAlta, pararLeitura } from "@/lib/voz";
-import { useReconhecimentoVoz } from "@/lib/useReconhecimentoVoz";
+import { useReconhecimentoVoz, useVozesPortugues } from "@/lib/useReconhecimentoVoz";
 import Sidebar from "@/components/Sidebar";
 import {
   Mic,
@@ -128,6 +128,13 @@ export default function EntrevistasPage() {
   );
   const voz = useReconhecimentoVoz(aoReconhecer);
   const { cancelar: cancelarVoz } = voz;
+  const vozesPt = useVozesPortugues();
+  // Lido pelo efeito que fala a pergunta, sem fazê-lo repetir a leitura
+  // quando a lista de vozes termina de carregar.
+  const nomeVozRef = useRef("");
+  useEffect(() => {
+    nomeVozRef.current = vozesPt.nomeVoz;
+  }, [vozesPt.nomeVoz]);
   // Enviar no meio da fala também leva o trecho que ainda está sendo falado.
   const textoParaEnviar = voz.ouvindo
     ? juntarTranscricao(inputUsuario, voz.parcial, LIMITES.textoResposta)
@@ -183,7 +190,9 @@ export default function EntrevistasPage() {
 
   // No modo voz, cada pergunta nova é lida em voz alta.
   useEffect(() => {
-    if (modoVoz && etapa === "entrevista" && perguntaAtual) lerEmVozAlta(perguntaAtual);
+    if (modoVoz && etapa === "entrevista" && perguntaAtual) {
+      lerEmVozAlta(perguntaAtual, nomeVozRef.current);
+    }
   }, [modoVoz, etapa, perguntaAtual]);
 
   // Fora da entrevista (feedback, tempo esgotado, nova entrevista), para de
@@ -504,7 +513,41 @@ export default function EntrevistasPage() {
                       </span>
                     </span>
                   </button>
-                ) : (
+                ) : null}
+                {voz.suportado && modoVoz && vozesPt.vozes.length > 0 && (
+                  <div className="mt-3 flex flex-col sm:flex-row gap-2">
+                    <label className="sr-only" htmlFor="voz-entrevistador">
+                      Voz do entrevistador
+                    </label>
+                    <select
+                      id="voz-entrevistador"
+                      value={vozesPt.nomeVoz}
+                      onChange={(e) => vozesPt.escolher(e.target.value)}
+                      className="flex-1 min-w-0 bg-surface-raised border border-hairline-strong rounded-lg px-3 py-2.5 text-sm text-ink focus:outline-none focus:border-brass"
+                    >
+                      {vozesPt.vozes.map((v, i) => (
+                        <option key={v.name} value={v.name}>
+                          {v.name}
+                          {i === 0 ? " (mais natural)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        lerEmVozAlta(
+                          "Olá! Eu vou ser o seu entrevistador hoje. Vamos começar?",
+                          vozesPt.nomeVoz,
+                        )
+                      }
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-hairline-strong px-3 py-2.5 text-sm text-ink-muted hover:text-ink transition"
+                    >
+                      <Volume2 size={14} />
+                      Ouvir exemplo
+                    </button>
+                  </div>
+                )}
+                {!voz.suportado && (
                   <p className="text-ink-faint text-xs">
                     Seu navegador não tem reconhecimento de voz, então a
                     entrevista é por texto. Para responder falando, use
@@ -598,7 +641,7 @@ export default function EntrevistasPage() {
               <div className="flex items-center gap-2">
                 {modoVoz && perguntaAtual && !loading && (
                   <button
-                    onClick={() => lerEmVozAlta(perguntaAtual)}
+                    onClick={() => lerEmVozAlta(perguntaAtual, vozesPt.nomeVoz)}
                     aria-label="Ouvir a pergunta de novo"
                     title="Ouvir a pergunta de novo"
                     className="flex items-center gap-1.5 rounded-md border border-hairline-strong px-2.5 py-1.5 text-sm text-ink-muted hover:text-ink transition"

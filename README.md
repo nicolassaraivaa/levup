@@ -35,7 +35,7 @@ Entrevista em português, sempre misturando perguntas **técnicas e comportament
 
 - Mínimo de **7 perguntas**, podendo se estender até **10** se `deveContinuarEntrevista()` (`src/lib/entrevista.ts`) detectar dificuldade nas últimas respostas (média < 55).
 - Intercala comportamental → técnica → técnica, abrindo e fechando em comportamental, como uma entrevista real.
-- **Modo voz (opcional):** as perguntas são lidas em voz alta e o candidato responde falando; a fala é transcrita no navegador (Web Speech API) e aparece no campo para revisar antes de enviar. Funciona no Chrome, Edge e Safari; no Firefox a entrevista continua por texto. O áudio é transcrito pelo serviço de voz do navegador e não é gravado pelo LevUp (`src/lib/voz.ts`, `src/lib/useReconhecimentoVoz.ts`).
+- **Modo voz (opcional):** as perguntas são lidas em voz alta e o candidato responde falando; a fala é transcrita no navegador (Web Speech API) e aparece no campo para revisar antes de enviar. O app usa a voz em português mais natural do navegador (vozes neurais do Edge, do Chrome ou as "Aprimoradas" do Safari) e o usuário pode trocar a voz e ouvir um exemplo. Funciona no Chrome, Edge e Safari; no Firefox a entrevista continua por texto. O áudio é transcrito pelo serviço de voz do navegador e não é gravado pelo LevUp (`src/lib/voz.ts`, `src/lib/useReconhecimentoVoz.ts`).
 - **Tempo limite de 2 minutos por resposta** — se estourar, a entrevista é cancelada automaticamente (tela dedicada de "tempo esgotado", nenhum dado é salvo nesse caso).
 - Ao final, a IA gera feedback completo: score, nível percebido, pontos fortes, pontos de melhoria e dicas.
 - **Histórico das últimas 5 entrevistas concluídas** — só é salvo se a entrevista chegar ao fim naturalmente (cancelamento por timeout ou abandono nunca gravam nada, pois o insert só acontece na função que processa o feedback final).
@@ -205,7 +205,7 @@ Abra [http://localhost:3000](http://localhost:3000).
 
 ### Testes
 
-`npm test` roda 353 testes (Vitest, em 17 arquivos; contagem de 08/12/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
+`npm test` roda 355 testes (Vitest, em 17 arquivos; contagem de 08/12/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
 
 | Arquivo | O que cobre |
 |---|---|
@@ -225,7 +225,7 @@ Abra [http://localhost:3000](http://localhost:3000).
 | `supabase/migracoes.test.ts` | aplica as migrações num Postgres em memória: RLS em todas as tabelas, isolamento entre usuários, perfil automático, limite de 5 e limite de uso por hora |
 | `src/lib/pdf/CurriculoDocument.test.ts` | o PDF do currículo tem texto extraível (compatível com ATS) |
 | `src/lib/mensagensErro.test.ts` | tradução dos erros do Supabase Auth e de rede |
-| `src/lib/voz.test.ts` | modo voz: junção dos trechos transcritos, limite de tamanho e erros do microfone em português |
+| `src/lib/voz.test.ts` | modo voz: escolha da voz mais natural, junção dos trechos transcritos, limite de tamanho e erros do microfone em português |
 
 DevDependencies usadas só nos testes:
 
