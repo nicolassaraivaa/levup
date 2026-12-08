@@ -28,6 +28,8 @@ import {
   X,
   ClipboardCheck,
   SearchCheck,
+  ArrowRight,
+  Lightbulb,
 } from "lucide-react";
 
 type VagaModo = "texto" | "url";
@@ -744,7 +746,7 @@ export default function CVPage() {
                   <>
                     <Loader2 size={17} className="animate-spin" />
                     {origem === "curriculo"
-                      ? "Analisando seu currículo..."
+                      ? "Analisando, reescrevendo e revisando seu currículo..."
                       : "Gerando seu CV com IA..."}
                   </>
                 ) : (
@@ -845,12 +847,26 @@ export default function CVPage() {
                       </p>
                     )}
                   </div>
-                  <div className="text-right shrink-0">
-                    <span className={`font-mono text-3xl font-semibold ${corDaNota(analiseAts.nota)}`}>
-                      {analiseAts.nota}
-                    </span>
-                    <span className="text-ink-faint text-sm">/100</span>
-                    <p className="text-ink-faint text-xs">currículo enviado</p>
+                  <div className="flex items-end gap-4 shrink-0">
+                    <div className="text-right">
+                      <span className={`font-mono text-3xl font-semibold ${corDaNota(analiseAts.nota)}`}>
+                        {analiseAts.nota}
+                      </span>
+                      <span className="text-ink-faint text-sm">/100</span>
+                      <p className="text-ink-faint text-xs">currículo enviado</p>
+                    </div>
+                    {analiseAts.nota_final !== null && (
+                      <>
+                        <ArrowRight size={18} className="text-ink-faint mb-5" aria-hidden />
+                        <div className="text-right">
+                          <span className={`font-mono text-3xl font-semibold ${corDaNota(analiseAts.nota_final)}`}>
+                            {analiseAts.nota_final}
+                          </span>
+                          <span className="text-ink-faint text-sm">/100</span>
+                          <p className="text-ink-faint text-xs">currículo novo</p>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
                 <p className="text-ink-muted text-sm leading-relaxed mt-3">
@@ -895,7 +911,7 @@ export default function CVPage() {
                 {analiseAts.problemas.length > 0 && (
                   <div className="mt-5">
                     <p className="text-xs font-mono uppercase tracking-wide text-ink-faint mb-2">
-                      O que atrapalhava no currículo enviado
+                      O que atrapalhava no currículo enviado (já corrigido no novo)
                     </p>
                     <ul className="space-y-1.5">
                       {analiseAts.problemas.map((p, i) => (
@@ -917,6 +933,25 @@ export default function CVPage() {
                         <li key={i} className="text-sm text-ink-muted flex gap-2">
                           <ClipboardCheck size={14} className="text-sage shrink-0 mt-0.5" />
                           {m}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {analiseAts.pendencias.length > 0 && (
+                  <div className="mt-5 bg-brass-wash border border-brass/30 rounded-xl p-4">
+                    <p className="text-xs font-mono uppercase tracking-wide text-brass-strong mb-1">
+                      Depende de você
+                    </p>
+                    <p className="text-ink-faint text-xs mb-2">
+                      Isso a IA não pode corrigir sem inventar. Se você tiver
+                      essas informações, inclua no currículo e gere de novo.
+                    </p>
+                    <ul className="space-y-1.5">
+                      {analiseAts.pendencias.map((p, i) => (
+                        <li key={i} className="text-sm text-ink-muted flex gap-2">
+                          <Lightbulb size={14} className="text-brass shrink-0 mt-0.5" />
+                          {p}
                         </li>
                       ))}
                     </ul>

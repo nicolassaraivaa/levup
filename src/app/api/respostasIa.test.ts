@@ -123,3 +123,75 @@ describe("POST /api/cv", () => {
     expect((await res.json()).error).toMatch(/Não foi possível gerar o CV/);
   });
 });
+
+describe("POST /api/cv com o currículo enviado (análise + revisão final)", () => {
+  const corpo = {
+    origem: "curriculo",
+    texto: "Ana Souza — dev. Experiência: Loja X, 2024. Formação: CC.",
+    vagaModo: "texto",
+  };
+  const curriculo = {
+    nome: "Ana Souza",
+    resumo: "Dev em formação",
+    contato: { email: "ana@exemplo.com" },
+    experiencias: [{ cargo: "Dev", empresa: "Loja X", periodo: "2024", bullets: ["Fiz X"] }],
+    formacao: [{ curso: "CC", instituicao: "Uni", periodo: "2023 – 2026" }],
+  };
+  const analise = {
+    nota: 50,
+    cargo_alvo: "Dev Frontend",
+    resumo: "Faltam palavras-chave.",
+    problemas: ["Sigla sem nome por extenso"],
+    melhorias_aplicadas: ["Escrevi a sigla por extenso"],
+    pendencias: ["Informe o número de usuários"],
+  };
+  const revisado = { ...curriculo, resumo: "Desenvolvedora Frontend com React." };
+
+  it("entrega o currículo revisado, com a nota do currículo novo e as pendências da revisão", async () => {
+    create
+      .mockResolvedValueOnce(resposta({ analise, curriculo }))
+      .mockResolvedValueOnce(
+        resposta({
+          problemas_corrigidos: ["Resumo sem cargo-alvo: incluí o cargo"],
+          nota_final: 86,
+          pendencias: ["Informe o número real de usuários"],
+          curriculo: revisado,
+        }),
+      );
+
+    const res = await postCv(requisicao("/api/cv", corpo));
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(create).toHaveBeenCalledTimes(2);
+    // A revisão avalia o currículo já reescrito, não o original.
+    const pedidoRevisao = JSON.stringify(create.mock.calls[1][0].messages);
+    expect(pedidoRevisao).toContain("Dev em formação");
+    expect(json.curriculo.resumo).toBe("Desenvolvedora Frontend com React.");
+    expect(json.analise).toMatchObject({
+      nota: 50,
+      nota_final: 86,
+      problemas: ["Sigla sem nome por extenso"],
+      melhorias_aplicadas: ["Escrevi a sigla por extenso", "Resumo sem cargo-alvo: incluí o cargo"],
+      pendencias: ["Informe o número real de usuários"],
+    });
+  });
+
+  it("recusa a revisão que remove experiências e, sem revisão válida, entrega a primeira versão", async () => {
+    create
+      .mockResolvedValueOnce(resposta({ analise, curriculo }))
+      .mockResolvedValue(
+        resposta({ nota_final: 95, curriculo: { ...revisado, experiencias: [] } }),
+      );
+
+    const res = await postCv(requisicao("/api/cv", corpo));
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(create).toHaveBeenCalledTimes(3); // análise + 2 tentativas de revisão
+    expect(json.curriculo.resumo).toBe("Dev em formação");
+    expect(json.curriculo.experiencias).toHaveLength(1);
+    expect(json.analise.nota_final).toBeNull();
+    expect(json.analise.pendencias).toEqual(["Informe o número de usuários"]);
+  });
+});

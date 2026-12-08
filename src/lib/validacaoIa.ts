@@ -209,19 +209,43 @@ export function validarAnaliseAts(v: unknown): boolean {
     listaOpcional(v.palavras_chave_presentes) &&
     listaOpcional(v.palavras_chave_ausentes) &&
     listaOpcional(v.problemas) &&
-    listaOpcional(v.melhorias_aplicadas)
+    listaOpcional(v.melhorias_aplicadas) &&
+    listaOpcional(v.pendencias)
   );
 }
 
 export function normalizarAnaliseAts(v: unknown): AnaliseAts {
   const a = ehObjeto(v) ? v : {};
   return {
-    nota: ehNumero(a.nota) ? Math.min(100, Math.max(0, Math.round(a.nota))) : 0,
+    nota: notaDe0a100(a.nota) ?? 0,
     cargo_alvo: texto(a.cargo_alvo),
     resumo: texto(a.resumo),
     palavras_chave_presentes: listaDeTextos(a.palavras_chave_presentes),
     palavras_chave_ausentes: listaDeTextos(a.palavras_chave_ausentes),
     problemas: listaDeTextos(a.problemas),
     melhorias_aplicadas: listaDeTextos(a.melhorias_aplicadas),
+    pendencias: listaDeTextos(a.pendencias),
+    nota_final: notaDe0a100(a.nota_final),
   };
+}
+
+function notaDe0a100(v: unknown): number | null {
+  return ehNumero(v) ? Math.min(100, Math.max(0, Math.round(v))) : null;
+}
+
+/**
+ * Revisão final do currículo reescrito. Recusa a revisão que perdeu
+ * experiências ou formações, ou trocou nome e e-mail: a revisão só pode
+ * melhorar a redação, nunca mudar os fatos.
+ */
+export function validarRevisaoCurriculo(v: unknown, original: CurriculoGerado): boolean {
+  if (!ehObjeto(v) || !ehNumero(v.nota_final) || !listaOpcional(v.pendencias)) return false;
+  if (!listaOpcional(v.problemas_corrigidos) || !validarCurriculo(v.curriculo)) return false;
+  const revisado = normalizarCurriculo(v.curriculo);
+  return (
+    revisado.nome.trim() === original.nome.trim() &&
+    revisado.contato.email.trim() === original.contato.email.trim() &&
+    revisado.experiencias.length === original.experiencias.length &&
+    revisado.formacao.length === original.formacao.length
+  );
 }

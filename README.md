@@ -59,6 +59,8 @@ Uma IA especializada em recrutamento monta um currículo estruturado (JSON, não
 - **Enviar meu currículo (padrão):** o usuário envia o currículo atual em PDF (até 3 MB) ou cola o texto, sem precisar preencher o formulário. A IA lê o PDF direto (bloco `document` da API da Anthropic) e devolve:
   - uma **análise ATS** do currículo enviado (os ATS, como Gupy, Workday ou Greenhouse, leem currículos e filtram por palavras-chave): nota de 0 a 100, cargo-alvo, palavras-chave encontradas e faltando, problemas que atrapalham a leitura (colunas, tabelas, siglas, títulos de seção fora do padrão...) e o que foi mudado;
   - o **currículo reescrito** para ATS e recrutador (coluna única, seções padrão, título profissional, palavras-chave com o nome usado no mercado), pronto para o PDF.
+  - **Revisão final:** antes de entregar, uma segunda chamada avalia o currículo reescrito como se o usuário o enviasse para análise, com os mesmos critérios (lista única `CRITERIOS_ATS` em `api/cv/route.ts`), corrige o que sobrou e dá a nota do currículo novo (a tela mostra "antes → depois"). A revisão é recusada se mudar nome, e-mail ou o número de experiências e formações; se falhar, o usuário recebe a primeira versão.
+  - Os pontos fracos são separados em **problemas** (corrigidos no currículo novo) e **depende de você** (o que exige informação que só o usuário tem, como números de resultado e contexto da empresa — a IA não inventa).
   - Com vaga, as palavras-chave são as dela; **sem vaga, a análise usa só as informações do próprio currículo** (cargo-alvo inferido dele). Palavras-chave que faltam aparecem como sugestão e nunca entram no currículo. A análise fica salva no histórico junto do currículo.
 - **Preencher do zero:** campos obrigatórios: nome, email, objetivo, experiências, formação, habilidades. Opcionais: telefone, localização, LinkedIn, GitHub, idiomas.
 - **Vaga desejada é opcional**: se informada (texto colado ou URL), a IA prioriza habilidades e alinha palavras-chave para aquela vaga específica; a URL é buscada no servidor com melhor esforço (extração de texto visível do HTML) — páginas que renderizam a descrição via JavaScript (ex: alguns portais de vagas) podem não funcionar, e o usuário recebe um erro pedindo para colar o texto manualmente.
@@ -216,7 +218,7 @@ Abra [http://localhost:3000](http://localhost:3000).
 
 ### Testes
 
-`npm test` roda 417 testes (Vitest, em 17 arquivos; contagem de 08/12/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
+`npm test` roda 427 testes (Vitest, em 17 arquivos; contagem de 08/12/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
 
 | Arquivo | O que cobre |
 |---|---|

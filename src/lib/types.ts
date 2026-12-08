@@ -143,6 +143,11 @@ export interface AnaliseAts {
   palavras_chave_presentes: string[];
   /** Sugestões: só valem se o candidato de fato tiver a experiência. */
   palavras_chave_ausentes: string[];
+  /** Problemas do currículo enviado; todos já corrigidos no currículo novo. */
   problemas: string[];
   melhorias_aplicadas: string[];
+  /** O que só o candidato resolve (números, contexto, informação que falta). */
+  pendencias: string[];
+  /** Nota do currículo novo, dada na revisão final; null se a revisão falhou. */
+  nota_final: number | null;
 }

@@ -258,11 +258,15 @@ describe("CV: currículo enviado (análise ATS)", () => {
   it("pede de novo quando falta a análise", async () => {
     create
       .mockResolvedValueOnce(resposta(JSON.stringify({ curriculo })))
-      .mockResolvedValueOnce(resposta(JSON.stringify({ analise, curriculo })));
+      .mockResolvedValueOnce(resposta(JSON.stringify({ analise, curriculo })))
+      .mockResolvedValueOnce(resposta(JSON.stringify({ nota_final: 90, curriculo })));
 
     const res = await cv(requisicao({ origem: "curriculo", vagaModo: "texto", texto: "Ana" }));
 
     expect(res.status).toBe(200);
-    expect(create).toHaveBeenCalledTimes(2);
+    // 2 tentativas da análise + a revisão final do currículo reescrito.
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(create.mock.calls[2][0].system).toContain("revisão final");
+    expect((await res.json()).analise.nota_final).toBe(90);
   });
 });

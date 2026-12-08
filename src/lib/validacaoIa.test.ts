@@ -6,6 +6,7 @@ import {
   validarAnaliseAts,
   validarAnaliseLinkedIn,
   validarCurriculo,
+  validarRevisaoCurriculo,
 } from "@/lib/validacaoIa";
 
 const secao = { score: 70, analise: "ok" };
@@ -143,6 +144,7 @@ describe("análise ATS", () => {
     expect(normalizarAnaliseAts(analise)).toEqual({
       nota: 62, cargo_alvo: "Dev Backend", resumo: "Bom, mas faltam palavras-chave.",
       palavras_chave_presentes: [], palavras_chave_ausentes: [], problemas: [], melhorias_aplicadas: [],
+      pendencias: [], nota_final: null,
     });
   });
 
@@ -150,11 +152,37 @@ describe("análise ATS", () => {
     ["sem nota", { ...analise, nota: undefined }],
     ["sem cargo-alvo", { ...analise, cargo_alvo: undefined }],
     ["lista que não é lista", { ...analise, problemas: "colunas" }],
+    ["pendências que não é lista", { ...analise, pendencias: "números" }],
   ])("recusa %s", (_, v) => {
     expect(validarAnaliseAts(v)).toBe(false);
   });
 
   it("limita a nota a 0..100", () => {
     expect(normalizarAnaliseAts({ ...analise, nota: 140 }).nota).toBe(100);
+    expect(normalizarAnaliseAts({ ...analise, nota_final: -3 }).nota_final).toBe(0);
+  });
+});
+
+describe("validarRevisaoCurriculo", () => {
+  const original = normalizarCurriculo({
+    ...curriculoMinimo,
+    experiencias: [{ cargo: "Dev", empresa: "X" }, { cargo: "Estágio", empresa: "Y" }],
+    formacao: [{ curso: "CC", instituicao: "Uni", periodo: "2024" }],
+  });
+  const revisao = { nota_final: 88, pendencias: [], problemas_corrigidos: [], curriculo: original };
+
+  it("aceita a revisão que mantém os fatos", () => {
+    expect(validarRevisaoCurriculo(revisao, original)).toBe(true);
+  });
+
+  it.each([
+    ["sem nota final", { ...revisao, nota_final: undefined }],
+    ["currículo inválido", { ...revisao, curriculo: { nome: "Ana Souza" } }],
+    ["nome trocado", { ...revisao, curriculo: { ...original, nome: "Outra Pessoa" } }],
+    ["e-mail trocado", { ...revisao, curriculo: { ...original, contato: { email: "x@y.com" } } }],
+    ["experiências juntadas", { ...revisao, curriculo: { ...original, experiencias: original.experiencias.slice(1) } }],
+    ["formação removida", { ...revisao, curriculo: { ...original, formacao: [] } }],
+  ])("recusa %s", (_, v) => {
+    expect(validarRevisaoCurriculo(v, original)).toBe(false);
   });
 });
