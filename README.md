@@ -55,6 +55,7 @@ Uma IA com persona de recrutadora sênior analisa o perfil do LinkedIn do usuár
 ### 4. Gerador de CV (`/cv`)
 Uma IA especializada em recrutamento monta um currículo estruturado (JSON, não texto solto) a partir de dados reais informados pelo usuário, e gera um **PDF vetorial real** (texto selecionável, não é imagem) via `@react-pdf/renderer` — importante para passar por parsers de ATS.
 
+- **Uma página só:** o PDF sai em uma página. Se o currículo não couber no tamanho normal, fontes e espaçamentos são reduzidos aos poucos (até 76% do tamanho) até caber, sem mudar layout nem cores. Habilidades e idiomas nunca são cortados entre páginas.
 - **Enviar meu currículo (padrão):** o usuário envia o currículo atual em PDF (até 3 MB) ou cola o texto, sem precisar preencher o formulário. A IA lê o PDF direto (bloco `document` da API da Anthropic) e devolve:
   - uma **análise ATS** do currículo enviado (os ATS, como Gupy, Workday ou Greenhouse, leem currículos e filtram por palavras-chave): nota de 0 a 100, cargo-alvo, palavras-chave encontradas e faltando, problemas que atrapalham a leitura (colunas, tabelas, siglas, títulos de seção fora do padrão...) e o que foi mudado;
   - o **currículo reescrito** para ATS e recrutador (coluna única, seções padrão, título profissional, palavras-chave com o nome usado no mercado), pronto para o PDF.
@@ -110,6 +111,7 @@ src/
 │   ├── entrevista.ts    # plano de perguntas + lógica de continuar/parar
 │   ├── types.ts         # tipos compartilhados (Profile, resultados de IA, etc.)
 │   ├── pdf/CurriculoDocument.tsx  # template do PDF do currículo
+│   ├── pdf/gerarPdfCurriculo.ts   # reduz a escala até o PDF caber em uma página
 │   └── supabase/        # clients (browser e server)
 └── proxy.ts              # middleware: protege rotas autenticadas, redireciona logado/deslogado
 supabase/
@@ -214,7 +216,7 @@ Abra [http://localhost:3000](http://localhost:3000).
 
 ### Testes
 
-`npm test` roda 413 testes (Vitest, em 17 arquivos; contagem de 08/12/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
+`npm test` roda 417 testes (Vitest, em 17 arquivos; contagem de 08/12/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
 
 | Arquivo | O que cobre |
 |---|---|
@@ -232,7 +234,7 @@ Abra [http://localhost:3000](http://localhost:3000).
 | `src/app/api/prompts.test.ts` | texto do candidato fora do prompt de sistema, regra anti-injeção em todos os prompts e pergunta da IA em JSON com tamanho máximo |
 | `src/proxy.test.ts` | toda página interna redireciona para `/login` sem sessão |
 | `supabase/migracoes.test.ts` | aplica as migrações num Postgres em memória: RLS em todas as tabelas, isolamento entre usuários, perfil automático, limite de 5 e limite de uso por hora |
-| `src/lib/pdf/CurriculoDocument.test.ts` | o PDF do currículo tem texto extraível (compatível com ATS) |
+| `src/lib/pdf/CurriculoDocument.test.ts` | o PDF do currículo tem texto extraível (compatível com ATS) e é compactado até caber em uma página, sem cortar as habilidades |
 | `src/lib/mensagensErro.test.ts` | tradução dos erros do Supabase Auth e de rede |
 | `src/lib/voz.test.ts` | modo voz: escolha da voz mais natural, junção dos trechos transcritos, limite de tamanho e erros do microfone em português |
 

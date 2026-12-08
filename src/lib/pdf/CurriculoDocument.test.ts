@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { extractText, getDocumentProxy } from "unpdf";
 import { describe, expect, it, vi } from "vitest";
 import { CurriculoDocument } from "@/lib/pdf/CurriculoDocument";
+import { ESCALAS_PDF, contarPaginas, gerarPdfCurriculo } from "@/lib/pdf/gerarPdfCurriculo";
 import type { CurriculoGerado } from "@/lib/types";
 
 // RNF06: o PDF do currículo tem de ter texto de verdade (selecionável e
@@ -135,5 +136,80 @@ describe("POST /api/cv/pdf", () => {
     );
 
     expect(res.status).toBe(400);
+  });
+});
+
+// Currículo fictício do tamanho de um real com bastante experiência:
+// no tamanho normal ele passa de uma página.
+function curriculoLongo(experiencias: number): CurriculoGerado {
+  return {
+    ...curriculo,
+    resumo: Array(4).fill(curriculo.resumo).join(" "),
+    experiencias: Array.from({ length: experiencias }, (_, i) => ({
+      cargo: `Desenvolvedora Full Stack ${i + 1}`,
+      empresa: `Empresa Fictícia ${i + 1}`,
+      periodo: `${2015 + i} - ${2016 + i}`,
+      bullets: Array.from(
+        { length: 4 },
+        (_, j) =>
+          `Entrega ${j + 1}: construí e mantive serviços em Node.js e React, com testes automatizados, revisão de código e melhoria de desempenho em produção.`,
+      ),
+    })),
+    formacao: [...curriculo.formacao, ...curriculo.formacao],
+    habilidades: Array.from({ length: 30 }, (_, i) => `Tecnologia ${i + 1}`),
+    idiomas: [
+      { idioma: "Inglês", nivel: "avançado" },
+      { idioma: "Espanhol", nivel: "intermediário" },
+    ],
+  };
+}
+
+async function paginasPorUnpdf(pdf: Buffer) {
+  return (await getDocumentProxy(new Uint8Array(pdf))).numPages;
+}
+
+describe("gerarPdfCurriculo (caber em uma página)", () => {
+  it("mantém o tamanho normal quando o currículo já cabe", async () => {
+    const { escala, paginas } = await gerarPdfCurriculo(curriculo);
+    expect(escala).toBe(1);
+    expect(paginas).toBe(1);
+  });
+
+  it("compacta um currículo longo até caber em uma página, com o texto inteiro", async () => {
+    const longo = curriculoLongo(5);
+    const normal = await renderToBuffer(CurriculoDocument({ curriculo: longo }));
+    expect(await paginasPorUnpdf(normal)).toBeGreaterThan(1);
+
+    const { pdf, escala, paginas } = await gerarPdfCurriculo(longo);
+    expect(escala).toBeLessThan(1);
+    expect(paginas).toBe(1);
+    expect(await paginasPorUnpdf(pdf)).toBe(1);
+
+    const { texto } = await textoDoPdf(new Uint8Array(pdf));
+    for (const trecho of ["Empresa Fictícia 5", "Tecnologia 30", "Espanhol — intermediário"]) {
+      expect(texto).toContain(trecho);
+    }
+  });
+
+  it("conta as páginas igual a um leitor de PDF", async () => {
+    const longo = curriculoLongo(12);
+    const pdf = await renderToBuffer(CurriculoDocument({ curriculo: longo, escala: 1 }));
+    expect(contarPaginas(pdf)).toBe(await paginasPorUnpdf(pdf));
+    expect(contarPaginas(pdf)).toBeGreaterThan(1);
+  });
+
+  it("currículo enorme usa a menor escala e não corta as habilidades entre páginas", async () => {
+    const enorme = curriculoLongo(12);
+    const { pdf, escala, paginas } = await gerarPdfCurriculo(enorme);
+    expect(escala).toBe(ESCALAS_PDF[ESCALAS_PDF.length - 1]);
+    expect(paginas).toBeGreaterThan(1);
+
+    // Todas as etiquetas de habilidade ficam na mesma página do título.
+    const documento = await getDocumentProxy(new Uint8Array(pdf));
+    const { text } = await extractText(documento, { mergePages: false });
+    // O espaçamento entre letras do título sai como "H A B I L I DA D E S".
+    const pagina = text.findIndex((t) => t.replace(/\s+/g, "").includes("HABILIDADES"));
+    expect(pagina).toBeGreaterThanOrEqual(0);
+    for (let i = 1; i <= 30; i++) expect(text[pagina]).toContain(`Tecnologia ${i}`);
   });
 });

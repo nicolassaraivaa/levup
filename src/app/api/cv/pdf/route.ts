@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { renderToBuffer } from "@react-pdf/renderer";
-import { CurriculoDocument } from "@/lib/pdf/CurriculoDocument";
+import { gerarPdfCurriculo } from "@/lib/pdf/gerarPdfCurriculo";
 import { exigirUsuario } from "@/lib/auth";
 import { lerCorpo, validarEntradaPdf } from "@/lib/validacaoEntrada";
 
@@ -16,7 +15,8 @@ export async function POST(req: NextRequest) {
   const curriculo = entrada.dados;
 
   try {
-    const buffer = await renderToBuffer(CurriculoDocument({ curriculo }));
+    // Reduz o tamanho aos poucos até o currículo caber em uma página.
+    const { pdf: buffer } = await gerarPdfCurriculo(curriculo);
     const nomeArquivo = curriculo.nome
       .toLowerCase()
       .normalize("NFD")
