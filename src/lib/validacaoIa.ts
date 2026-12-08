@@ -1,4 +1,5 @@
 import type {
+  AnaliseAts,
   AnaliseLinkedIn,
   CurriculoGerado,
   MelhoriaLinkedIn,
@@ -192,5 +193,35 @@ export function normalizarCurriculo(v: unknown): CurriculoGerado {
       nivel: texto(i.nivel),
     })),
     palavras_chave_alinhadas: listaDeTextos(c.palavras_chave_alinhadas),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Análise ATS (currículo enviado)
+// ---------------------------------------------------------------------------
+
+export function validarAnaliseAts(v: unknown): boolean {
+  if (!ehObjeto(v)) return false;
+  return (
+    ehNumero(v.nota) &&
+    ehTexto(v.resumo) &&
+    ehTexto(v.cargo_alvo) &&
+    listaOpcional(v.palavras_chave_presentes) &&
+    listaOpcional(v.palavras_chave_ausentes) &&
+    listaOpcional(v.problemas) &&
+    listaOpcional(v.melhorias_aplicadas)
+  );
+}
+
+export function normalizarAnaliseAts(v: unknown): AnaliseAts {
+  const a = ehObjeto(v) ? v : {};
+  return {
+    nota: ehNumero(a.nota) ? Math.min(100, Math.max(0, Math.round(a.nota))) : 0,
+    cargo_alvo: texto(a.cargo_alvo),
+    resumo: texto(a.resumo),
+    palavras_chave_presentes: listaDeTextos(a.palavras_chave_presentes),
+    palavras_chave_ausentes: listaDeTextos(a.palavras_chave_ausentes),
+    problemas: listaDeTextos(a.problemas),
+    melhorias_aplicadas: listaDeTextos(a.melhorias_aplicadas),
   };
 }

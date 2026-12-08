@@ -132,3 +132,17 @@ export interface CurriculoGerado {
   idiomas: CurriculoIdioma[];
   palavras_chave_alinhadas: string[];
 }
+
+/** Análise de compatibilidade com ATS de um currículo enviado pelo candidato. */
+export interface AnaliseAts {
+  /** Nota de 0 a 100 do currículo ENVIADO (antes da reescrita). */
+  nota: number;
+  /** Cargo usado como referência (da vaga ou, sem vaga, inferido do currículo). */
+  cargo_alvo: string;
+  resumo: string;
+  palavras_chave_presentes: string[];
+  /** Sugestões: só valem se o candidato de fato tiver a experiência. */
+  palavras_chave_ausentes: string[];
+  problemas: string[];
+  melhorias_aplicadas: string[];
+}

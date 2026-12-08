@@ -231,7 +231,10 @@ describe("validarEntradaCv", () => {
   it("aceita o formulário e troca opcionais ausentes por texto vazio", () => {
     const r = validarEntradaCv(corpo());
     expect(r.ok).toBe(true);
-    expect(r.ok && [r.dados.localizacao, r.dados.idiomas, r.dados.vagaUrl]).toEqual(["", "", ""]);
+    expect(r.ok && r.dados.origem).toBe("formulario");
+    if (r.ok && r.dados.origem === "formulario") {
+      expect([r.dados.localizacao, r.dados.idiomas, r.dados.vagaUrl]).toEqual(["", "", ""]);
+    }
   });
 
   it("aceita campo exatamente no limite", () => {
@@ -365,5 +368,32 @@ describe("perguntas de código no diagnóstico", () => {
     expect(validarEntradaDiagnostico({ ...pedido, tipo: "codigo" }).ok).toBe(true);
     const r = validarEntradaDiagnostico({ ...pedido, tipo: "prova" });
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("validarEntradaCv: currículo enviado", () => {
+  const base = { origem: "curriculo", vagaModo: "texto" };
+
+  it("aceita PDF sem nenhum campo do formulário e sem vaga", () => {
+    const r = validarEntradaCv({ ...base, arquivo: { base64: "JVBERi0xLjQ=", mediaType: "application/pdf" } });
+    expect(r.ok && r.dados).toMatchObject({ origem: "curriculo", arquivo: { base64: "JVBERi0xLjQ=" }, vagaTexto: "" });
+  });
+
+  it("aceita o currículo colado como texto", () => {
+    const r = validarEntradaCv({ ...base, texto: "Ana Souza\nDesenvolvedora" });
+    expect(r.ok && r.dados.origem === "curriculo" && r.dados.texto).toBe("Ana Souza\nDesenvolvedora");
+  });
+
+  it.each([
+    ["sem PDF nem texto", {}, "Envie o PDF do seu currículo ou cole o texto dele."],
+    ["arquivo que não é PDF", { arquivo: { base64: "AAAA", mediaType: "image/png" } }, "Envie o currículo em PDF."],
+    ["arquivo que não é base64", { arquivo: { base64: "<script>", mediaType: "application/pdf" } }, "Envie um arquivo válido."],
+    ["PDF acima de 4 MB em base64", { arquivo: { base64: "A".repeat(4 * 1024 * 1024 + 4), mediaType: "application/pdf" } }, "Arquivo muito grande. O limite é 3 MB."],
+    ["texto longo demais", { texto: "x".repeat(20_001) }, 'O campo "Currículo" pode ter no máximo 20.000 caracteres.'],
+    ["origem desconhecida", { origem: "linkedin" }, "Origem do currículo inválida."],
+  ])("recusa %s", (_, extra, mensagem) => {
+    const r = validarEntradaCv({ ...base, ...extra });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.erro).toBe(mensagem);
   });
 });

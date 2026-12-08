@@ -213,3 +213,56 @@ describe("diagnóstico com perguntas de código", () => {
     expect(params.system).toMatch(/não foi executado/);
   });
 });
+
+describe("CV: currículo enviado (análise ATS)", () => {
+  const analise = {
+    nota: 55, cargo_alvo: "Desenvolvedor Backend Júnior", resumo: "Faltam palavras-chave.",
+    palavras_chave_presentes: ["Java"], palavras_chave_ausentes: ["Docker"],
+    problemas: ["Layout em duas colunas"], melhorias_aplicadas: ["Título profissional"],
+  };
+  const curriculo = { nome: "Ana", titulo: "Dev", resumo: "Resumo", contato: { email: "ana@exemplo.com" } };
+
+  it("manda o PDF como documento e, sem vaga, analisa só o currículo", async () => {
+    create.mockResolvedValueOnce(resposta(JSON.stringify({ analise, curriculo })));
+
+    const res = await cv(requisicao({
+      origem: "curriculo", vagaModo: "texto",
+      arquivo: { base64: "JVBERi0xLjQ=", mediaType: "application/pdf" },
+    }));
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.analise).toMatchObject({ nota: 55, palavras_chave_ausentes: ["Docker"] });
+    expect(json.curriculo.experiencias).toEqual([]);
+    const params = create.mock.calls[0][0] as Params & { messages: { content: { type: string; source?: { media_type: string } }[] }[] };
+    expect(params.messages[0].content[0]).toMatchObject({ type: "document", source: { media_type: "application/pdf" } });
+    expect(params.system).toMatch(/Não há vaga informada: faça a análise SÓ com as informações do currículo/);
+    expect(params.system).toMatch(/ATS/);
+  });
+
+  it("com vaga, compara com ela; currículo colado vai entre marcações", async () => {
+    create.mockResolvedValueOnce(resposta(JSON.stringify({ analise, curriculo })));
+
+    await cv(requisicao({
+      origem: "curriculo", vagaModo: "texto", texto: `Ana Souza ${MARCA}`,
+      vagaTexto: "Vaga: Desenvolvedor Java com Spring Boot e Docker",
+    }));
+    const params = create.mock.calls[0][0] as Params;
+
+    expect(params.system).toMatch(/Compare com a vaga/);
+    expect(params.system).not.toContain(MARCA);
+    expect(textoDasMensagens(params)).toContain(`<curriculo>\nAna Souza ${MARCA}\n</curriculo>`);
+    expect(textoDasMensagens(params)).toContain("<vaga>");
+  });
+
+  it("pede de novo quando falta a análise", async () => {
+    create
+      .mockResolvedValueOnce(resposta(JSON.stringify({ curriculo })))
+      .mockResolvedValueOnce(resposta(JSON.stringify({ analise, curriculo })));
+
+    const res = await cv(requisicao({ origem: "curriculo", vagaModo: "texto", texto: "Ana" }));
+
+    expect(res.status).toBe(200);
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+});

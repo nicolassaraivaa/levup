@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   normalizarAnaliseLinkedIn,
   normalizarCurriculo,
+  normalizarAnaliseAts,
+  validarAnaliseAts,
   validarAnaliseLinkedIn,
   validarCurriculo,
 } from "@/lib/validacaoIa";
@@ -130,5 +132,29 @@ describe("normalizarCurriculo", () => {
       periodo: "",
       bullets: [],
     });
+  });
+});
+
+describe("análise ATS", () => {
+  const analise = { nota: 62.4, cargo_alvo: "Dev Backend", resumo: "Bom, mas faltam palavras-chave." };
+
+  it("aceita os campos obrigatórios e completa as listas", () => {
+    expect(validarAnaliseAts(analise)).toBe(true);
+    expect(normalizarAnaliseAts(analise)).toEqual({
+      nota: 62, cargo_alvo: "Dev Backend", resumo: "Bom, mas faltam palavras-chave.",
+      palavras_chave_presentes: [], palavras_chave_ausentes: [], problemas: [], melhorias_aplicadas: [],
+    });
+  });
+
+  it.each([
+    ["sem nota", { ...analise, nota: undefined }],
+    ["sem cargo-alvo", { ...analise, cargo_alvo: undefined }],
+    ["lista que não é lista", { ...analise, problemas: "colunas" }],
+  ])("recusa %s", (_, v) => {
+    expect(validarAnaliseAts(v)).toBe(false);
+  });
+
+  it("limita a nota a 0..100", () => {
+    expect(normalizarAnaliseAts({ ...analise, nota: 140 }).nota).toBe(100);
   });
 });

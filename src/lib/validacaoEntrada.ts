@@ -34,6 +34,7 @@ export const LIMITES = {
   textoResposta: 4_000,
   textoPergunta: 4_000,
   textoLinkedin: 20_000,
+  textoCurriculo: 20_000,
   // Corpo da requisição na Vercel: 4,5 MB. O arquivo vai em base64.
   arquivoBase64: 4 * 1024 * 1024,
   curriculoPdf: 50_000,
@@ -347,12 +348,83 @@ const CAMPOS_CV = [
   { campo: "vagaUrl", rotulo: "Link da vaga", max: 2_000, obrigatorio: false },
 ] as const;
 
-export type EntradaCv = Record<(typeof CAMPOS_CV)[number]["campo"], string> & {
+/** Currículo montado a partir do formulário preenchido. */
+export type EntradaCvFormulario = Record<(typeof CAMPOS_CV)[number]["campo"], string> & {
+  origem: "formulario";
   vagaModo: "texto" | "url";
 };
 
+/** Currículo atual enviado pelo candidato (PDF ou texto), para análise ATS e reescrita. */
+export interface EntradaCvCurriculo {
+  origem: "curriculo";
+  /** PDF em base64, ou null quando o currículo veio como texto. */
+  arquivo: { base64: string } | null;
+  texto: string;
+  objetivo: string;
+  vagaModo: "texto" | "url";
+  vagaTexto: string;
+  vagaUrl: string;
+}
+
+export type EntradaCv = EntradaCvFormulario | EntradaCvCurriculo;
+
+/** Campo de texto opcional com limite de tamanho ("" quando ausente). */
+function textoOpcional(corpo: Objeto, campo: string, rotulo: string, max: number): string | { erro: string } {
+  const valor = corpo[campo] ?? "";
+  if (typeof valor !== "string") return { erro: `O campo "${rotulo}" precisa ser um texto.` };
+  if (valor.length > max) {
+    return { erro: `O campo "${rotulo}" pode ter no máximo ${numero(max)} caracteres.` };
+  }
+  return valor;
+}
+
+function validarEntradaCvCurriculo(corpo: Objeto): Resultado<EntradaCvCurriculo> {
+  const campos: Record<string, string> = {};
+  for (const [campo, rotulo, max] of [
+    ["texto", "Currículo", LIMITES.textoCurriculo],
+    ["objetivo", "Cargo ou objetivo", 2_000],
+    ["vagaTexto", "Vaga Desejada", 8_000],
+    ["vagaUrl", "Link da vaga", 2_000],
+  ] as const) {
+    const valor = textoOpcional(corpo, campo, rotulo, max);
+    if (typeof valor !== "string") return falha(valor.erro);
+    campos[campo] = valor;
+  }
+
+  let arquivo: EntradaCvCurriculo["arquivo"] = null;
+  if (corpo.arquivo !== undefined && corpo.arquivo !== null) {
+    const a = corpo.arquivo;
+    if (!ehObjeto(a) || typeof a.base64 !== "string" || !a.base64 || !BASE64.test(a.base64)) {
+      return falha("Envie um arquivo válido.");
+    }
+    if (a.mediaType !== "application/pdf") return falha("Envie o currículo em PDF.");
+    if (a.base64.length > LIMITES.arquivoBase64) {
+      return falha(`Arquivo muito grande. O limite é ${TAMANHO_MAXIMO_ARQUIVO / 1024 / 1024} MB.`);
+    }
+    arquivo = { base64: a.base64 };
+  }
+  if (!arquivo && !campos.texto.trim()) {
+    return falha("Envie o PDF do seu currículo ou cole o texto dele.");
+  }
+
+  if (!ehUmDe(corpo.vagaModo, ["texto", "url"] as const)) return falha("Modo da vaga inválido.");
+  // Vaga é opcional aqui: sem ela, a análise usa só o próprio currículo.
+  return sucesso({
+    origem: "curriculo",
+    arquivo,
+    texto: arquivo ? "" : campos.texto,
+    objetivo: campos.objetivo,
+    vagaModo: corpo.vagaModo,
+    vagaTexto: campos.vagaTexto,
+    vagaUrl: campos.vagaUrl,
+  });
+}
+
 export function validarEntradaCv(corpo: unknown): Resultado<EntradaCv> {
   if (!ehObjeto(corpo)) return falha(MENSAGEM_CORPO_INVALIDO);
+  const origem = corpo.origem ?? "formulario";
+  if (!ehUmDe(origem, ["formulario", "curriculo"] as const)) return falha("Origem do currículo inválida.");
+  if (origem === "curriculo") return validarEntradaCvCurriculo(corpo);
   const dados: Record<string, string> = {};
   for (const { campo, rotulo, max, obrigatorio } of CAMPOS_CV) {
     const valor = corpo[campo] ?? "";
@@ -366,7 +438,11 @@ export function validarEntradaCv(corpo: unknown): Resultado<EntradaCv> {
   if (!/^[^\s@]+@[^\s@]+$/.test(dados.email.trim())) return falha("Email inválido.");
   if (!ehUmDe(corpo.vagaModo, ["texto", "url"] as const)) return falha("Modo da vaga inválido.");
   if (corpo.vagaModo === "url" && !dados.vagaUrl.trim()) return falha("Informe a URL da vaga.");
-  return sucesso({ ...(dados as Omit<EntradaCv, "vagaModo">), vagaModo: corpo.vagaModo });
+  return sucesso({
+    ...(dados as Omit<EntradaCvFormulario, "vagaModo" | "origem">),
+    origem: "formulario",
+    vagaModo: corpo.vagaModo,
+  });
 }
 
 // ---------------------------------------------------------------------------

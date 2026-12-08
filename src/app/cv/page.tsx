@@ -3,8 +3,9 @@
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
-import type { Profile, CurriculoGerado } from "@/lib/types";
-import { normalizarCurriculo } from "@/lib/validacaoIa";
+import type { Profile, CurriculoGerado, AnaliseAts } from "@/lib/types";
+import { normalizarAnaliseAts, normalizarCurriculo } from "@/lib/validacaoIa";
+import { LIMITES, TAMANHO_MAXIMO_ARQUIVO } from "@/lib/validacaoEntrada";
 import { mensagemDeErro } from "@/lib/mensagensErro";
 import Sidebar from "@/components/Sidebar";
 import {
@@ -23,6 +24,10 @@ import {
   AlertCircle,
   Link as LinkIcon,
   Languages,
+  UploadCloud,
+  X,
+  ClipboardCheck,
+  SearchCheck,
 } from "lucide-react";
 
 type VagaModo = "texto" | "url";
@@ -32,7 +37,27 @@ const MAX_HISTORICO_CV = 5;
 interface HistoricoCV {
   id: string;
   created_at?: string;
-  curriculo: CurriculoGerado;
+  // A análise ATS (quando o currículo foi enviado) fica salva junto.
+  curriculo: CurriculoGerado & { analise_ats?: unknown };
+}
+
+type Origem = "curriculo" | "formulario";
+
+const LIMITE_MB = TAMANHO_MAXIMO_ARQUIVO / 1024 / 1024;
+
+function lerArquivoBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function corDaNota(nota: number) {
+  if (nota >= 75) return "text-sage";
+  if (nota >= 50) return "text-brass";
+  return "text-rust";
 }
 
 function formatarData(iso?: string) {
@@ -92,6 +117,12 @@ export default function CVPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [curriculo, setCurriculo] = useState<CurriculoGerado | null>(null);
   const [vagaModo, setVagaModo] = useState<VagaModo>("texto");
+  // "Enviar meu currículo" (análise ATS + reescrita) ou "Preencher do zero".
+  const [origem, setOrigem] = useState<Origem>("curriculo");
+  const [modoCurriculo, setModoCurriculo] = useState<"pdf" | "texto">("pdf");
+  const [arquivoCv, setArquivoCv] = useState<{ base64: string; nome: string } | null>(null);
+  const [textoCurriculo, setTextoCurriculo] = useState("");
+  const [analiseAts, setAnaliseAts] = useState<AnaliseAts | null>(null);
   const [historico, setHistorico] = useState<HistoricoCV[]>([]);
   const router = useRouter();
   const supabase = createClient();
@@ -158,20 +189,45 @@ export default function CVPage() {
 
   async function gerarCV(e: React.FormEvent) {
     e.preventDefault();
+    if (origem === "curriculo") {
+      if (modoCurriculo === "pdf" && !arquivoCv) {
+        setErro("Envie o PDF do seu currículo.");
+        return;
+      }
+      if (modoCurriculo === "texto" && !textoCurriculo.trim()) {
+        setErro("Cole o texto do seu currículo.");
+        return;
+      }
+    }
     setLoading(true);
     setErro("");
+
+    const corpo =
+      origem === "curriculo"
+        ? {
+            origem,
+            ...(modoCurriculo === "pdf" && arquivoCv
+              ? { arquivo: { base64: arquivoCv.base64, mediaType: "application/pdf" } }
+              : { texto: textoCurriculo }),
+            objetivo: form.objetivo,
+            vagaModo,
+            vagaTexto: form.vagaTexto,
+            vagaUrl: form.vagaUrl,
+          }
+        : { ...form, origem, vagaModo };
 
     try {
       const res = await fetch("/api/cv", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, vagaModo }),
+        body: JSON.stringify(corpo),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || "Não foi possível gerar o CV.");
       }
       setCurriculo(data.curriculo);
+      setAnaliseAts(data.analise ? normalizarAnaliseAts(data.analise) : null);
       setEtapa("resultado");
 
       const {
@@ -181,7 +237,9 @@ export default function CVPage() {
         // O limite de 5 registros é aplicado por trigger no banco.
         await supabase.from("cv_generations").insert({
           user_id: user.id,
-          curriculo: data.curriculo,
+          curriculo: data.analise
+            ? { ...data.curriculo, analise_ats: data.analise }
+            : data.curriculo,
         });
 
         carregarHistorico(user.id);
@@ -195,6 +253,9 @@ export default function CVPage() {
 
   function verHistorico(item: HistoricoCV) {
     setCurriculo(normalizarCurriculo(item.curriculo));
+    setAnaliseAts(
+      item.curriculo?.analise_ats ? normalizarAnaliseAts(item.curriculo.analise_ats) : null,
+    );
     setEtapa("resultado");
   }
 
@@ -245,13 +306,157 @@ export default function CVPage() {
                 Gerador de CV
               </h2>
               <p className="text-ink-muted mt-2">
-                Preencha seus dados reais. Uma IA especialista em recrutamento
-                monta um currículo pronto em PDF, otimizado para ATS e
-                pensado para chamar a atenção de um recrutador.
+                Envie o seu currículo atual ou preencha seus dados. Uma IA
+                especialista em recrutamento analisa como ele se sai nos
+                filtros de ATS (os sistemas que leem currículos e procuram
+                palavras-chave) e monta uma versão otimizada em PDF.
               </p>
             </div>
 
             <form onSubmit={gerarCV} className="space-y-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {(
+                  [
+                    {
+                      id: "curriculo",
+                      titulo: "Enviar meu currículo",
+                      desc: "PDF ou texto. A IA analisa para ATS e devolve otimizado.",
+                      icone: UploadCloud,
+                    },
+                    {
+                      id: "formulario",
+                      titulo: "Preencher do zero",
+                      desc: "Você informa seus dados e a IA monta o currículo.",
+                      icone: Pencil,
+                    },
+                  ] as const
+                ).map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    onClick={() => {
+                      setOrigem(o.id);
+                      setErro("");
+                    }}
+                    aria-pressed={origem === o.id}
+                    className={`p-4 rounded-xl border text-left transition ${
+                      origem === o.id
+                        ? "border-brass bg-brass-wash"
+                        : "border-hairline bg-surface hover:border-hairline-strong"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 font-bold text-ink text-sm">
+                      <o.icone size={16} className="text-brass" />
+                      {o.titulo}
+                    </span>
+                    <span className="block text-ink-muted text-xs mt-1">{o.desc}</span>
+                  </button>
+                ))}
+              </div>
+
+              {origem === "curriculo" && (
+                <div className="bg-surface border border-hairline rounded-2xl p-6">
+                  <h3 className="font-bold text-ink mb-1 flex items-center gap-2">
+                    <FileText size={16} className="text-ink-muted" />
+                    Seu currículo atual
+                  </h3>
+                  <p className="text-ink-faint text-xs mb-4">
+                    A IA usa só o que está no seu currículo: nada é inventado.
+                  </p>
+                  <div className="flex gap-2 mb-3">
+                    {(
+                      [
+                        { id: "pdf", label: "Enviar PDF", icone: UploadCloud },
+                        { id: "texto", label: "Colar texto", icone: FileText },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          setModoCurriculo(m.id);
+                          setErro("");
+                        }}
+                        className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium border transition ${
+                          modoCurriculo === m.id
+                            ? "border-brass bg-brass-wash text-brass-strong"
+                            : "border-hairline-strong text-ink-muted hover:border-ink-faint"
+                        }`}
+                      >
+                        <m.icone size={14} />
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                  {modoCurriculo === "pdf" ? (
+                    arquivoCv ? (
+                      <div className="flex items-center gap-3 border border-hairline-strong rounded-xl p-4">
+                        <FileText size={24} className="text-brass shrink-0" />
+                        <span className="text-sm text-ink flex-1 truncate">{arquivoCv.nome}</span>
+                        <button
+                          type="button"
+                          onClick={() => setArquivoCv(null)}
+                          aria-label="Remover arquivo"
+                          className="text-ink-faint hover:text-ink transition shrink-0"
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+                    ) : (
+                      <label className="flex flex-col items-center justify-center gap-2 border border-dashed border-hairline-strong rounded-xl py-8 cursor-pointer hover:border-brass transition text-ink-faint">
+                        <UploadCloud size={22} />
+                        <span className="text-sm text-center px-4">
+                          Clique para enviar o PDF do seu currículo (até {LIMITE_MB} MB)
+                        </span>
+                        <input
+                          type="file"
+                          accept="application/pdf"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            if (file.type !== "application/pdf") {
+                              setErro("Envie o currículo em PDF (ou use a opção de colar o texto).");
+                              return;
+                            }
+                            if (file.size > TAMANHO_MAXIMO_ARQUIVO) {
+                              setErro(`Arquivo muito grande. O limite é ${LIMITE_MB} MB.`);
+                              return;
+                            }
+                            setErro("");
+                            setArquivoCv({ base64: await lerArquivoBase64(file), nome: file.name });
+                          }}
+                        />
+                      </label>
+                    )
+                  ) : (
+                    <textarea
+                      value={textoCurriculo}
+                      onChange={(e) => setTextoCurriculo(e.target.value)}
+                      rows={8}
+                      maxLength={LIMITES.textoCurriculo}
+                      placeholder="Cole aqui o texto do seu currículo (dados de contato, resumo, experiências, formação, habilidades...)"
+                      className="w-full bg-surface-raised border border-hairline-strong rounded-lg px-4 py-3 text-ink placeholder-ink-faint focus:outline-none focus:border-brass transition resize-none text-sm"
+                    />
+                  )}
+                  <label className="text-sm text-ink-muted mt-4 mb-1 block" htmlFor="objetivo-cv">
+                    Cargo ou objetivo{" "}
+                    <span className="text-ink-faint text-xs">(opcional)</span>
+                  </label>
+                  <input
+                    id="objetivo-cv"
+                    name="objetivo"
+                    value={form.objetivo}
+                    onChange={handleChange}
+                    maxLength={2000}
+                    className="w-full bg-surface-raised border border-hairline-strong rounded-lg px-4 py-2.5 text-ink placeholder-ink-faint focus:outline-none focus:border-brass transition"
+                    placeholder="Ex: Desenvolvedor Backend Júnior"
+                  />
+                </div>
+              )}
+
+              {origem === "formulario" && (
+              <>
               {/* Dados pessoais */}
               <div className="bg-surface border border-hairline rounded-2xl p-6">
                 <h3 className="font-bold text-ink mb-4 flex items-center gap-2">
@@ -340,6 +545,9 @@ export default function CVPage() {
                 </div>
               </div>
 
+              </>
+              )}
+
               {/* Vaga */}
               <div className="bg-surface border border-brass/30 rounded-2xl p-6">
                 <h3 className="font-bold text-brass mb-1 flex items-center gap-2">
@@ -352,6 +560,8 @@ export default function CVPage() {
                 <p className="text-ink-faint text-xs mb-4">
                   Se informar a vaga, a IA foca o currículo nela: prioriza as
                   habilidades pedidas e alinha as palavras-chave para ATS.
+                  {origem === "curriculo" &&
+                    " Sem vaga, a análise usa só as informações do seu currículo."}
                 </p>
 
                 <div className="flex gap-2 mb-3">
@@ -410,6 +620,8 @@ export default function CVPage() {
                 )}
               </div>
 
+              {origem === "formulario" && (
+              <>
               {/* Objetivo */}
               <div className="bg-surface border border-hairline rounded-2xl p-6">
                 <h3 className="font-bold text-ink mb-4 flex items-center gap-2">
@@ -513,6 +725,9 @@ export default function CVPage() {
                 />
               </div>
 
+              </>
+              )}
+
               {erro && (
                 <div className="bg-rust-wash border border-rust/30 rounded-xl p-4 text-sm text-rust flex gap-2.5">
                   <AlertCircle size={16} className="shrink-0 mt-0.5" />
@@ -528,12 +743,16 @@ export default function CVPage() {
                 {loading ? (
                   <>
                     <Loader2 size={17} className="animate-spin" />
-                    Gerando seu CV com IA...
+                    {origem === "curriculo"
+                      ? "Analisando seu currículo..."
+                      : "Gerando seu CV com IA..."}
                   </>
                 ) : (
                   <>
                     <Sparkles size={17} />
-                    Gerar CV Otimizado
+                    {origem === "curriculo"
+                      ? "Analisar e otimizar meu currículo"
+                      : "Gerar CV Otimizado"}
                   </>
                 )}
               </button>
@@ -612,10 +831,106 @@ export default function CVPage() {
               </div>
             )}
 
+            {analiseAts && (
+              <div className="bg-surface border border-hairline rounded-2xl p-6 mb-6">
+                <div className="flex items-start justify-between gap-4 flex-wrap">
+                  <div>
+                    <h3 className="font-bold text-ink flex items-center gap-2">
+                      <SearchCheck size={16} className="text-brass" />
+                      Análise ATS do seu currículo
+                    </h3>
+                    {analiseAts.cargo_alvo && (
+                      <p className="text-ink-faint text-xs mt-1">
+                        Referência: {analiseAts.cargo_alvo}
+                      </p>
+                    )}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className={`font-mono text-3xl font-semibold ${corDaNota(analiseAts.nota)}`}>
+                      {analiseAts.nota}
+                    </span>
+                    <span className="text-ink-faint text-sm">/100</span>
+                    <p className="text-ink-faint text-xs">currículo enviado</p>
+                  </div>
+                </div>
+                <p className="text-ink-muted text-sm leading-relaxed mt-3">
+                  {analiseAts.resumo}
+                </p>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-5">
+                  {analiseAts.palavras_chave_presentes.length > 0 && (
+                    <div>
+                      <p className="text-xs font-mono uppercase tracking-wide text-sage mb-2">
+                        Palavras-chave encontradas
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {analiseAts.palavras_chave_presentes.map((p, i) => (
+                          <span key={i} className="bg-sage-wash border border-sage/30 text-sage text-xs font-mono px-2 py-0.5 rounded-full">
+                            {p}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {analiseAts.palavras_chave_ausentes.length > 0 && (
+                    <div>
+                      <p className="text-xs font-mono uppercase tracking-wide text-rust mb-2">
+                        Palavras-chave que faltam
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {analiseAts.palavras_chave_ausentes.map((p, i) => (
+                          <span key={i} className="bg-rust-wash border border-rust/30 text-rust text-xs font-mono px-2 py-0.5 rounded-full">
+                            {p}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="text-ink-faint text-xs mt-2">
+                        Inclua só as que você realmente domina: elas não foram
+                        adicionadas ao currículo novo.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {analiseAts.problemas.length > 0 && (
+                  <div className="mt-5">
+                    <p className="text-xs font-mono uppercase tracking-wide text-ink-faint mb-2">
+                      O que atrapalhava no currículo enviado
+                    </p>
+                    <ul className="space-y-1.5">
+                      {analiseAts.problemas.map((p, i) => (
+                        <li key={i} className="text-sm text-ink-muted flex gap-2">
+                          <AlertCircle size={14} className="text-rust shrink-0 mt-0.5" />
+                          {p}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {analiseAts.melhorias_aplicadas.length > 0 && (
+                  <div className="mt-5">
+                    <p className="text-xs font-mono uppercase tracking-wide text-ink-faint mb-2">
+                      O que mudou no currículo novo
+                    </p>
+                    <ul className="space-y-1.5">
+                      {analiseAts.melhorias_aplicadas.map((m, i) => (
+                        <li key={i} className="text-sm text-ink-muted flex gap-2">
+                          <ClipboardCheck size={14} className="text-sage shrink-0 mt-0.5" />
+                          {m}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
             {curriculo.palavras_chave_alinhadas?.length > 0 && (
               <div className="bg-surface border border-brass/30 rounded-2xl p-5 mb-6">
                 <p className="text-xs font-mono uppercase tracking-wide text-brass mb-2">
-                  Aderência à vaga
+                  {analiseAts && !form.vagaTexto.trim() && !form.vagaUrl.trim()
+                    ? "Palavras-chave do cargo no currículo novo"
+                    : "Aderência à vaga"}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {curriculo.palavras_chave_alinhadas.map((p, i) => (
