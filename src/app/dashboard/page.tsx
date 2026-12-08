@@ -10,7 +10,7 @@ import type {
   FeedbackEntrevista,
   AnaliseLinkedIn,
 } from "@/lib/types";
-import { agregarHistoricoCategorias } from "@/lib/diagnostico";
+import { agregarHistoricoCategorias, nomeArea } from "@/lib/diagnostico";
 import { mensagemDeErro } from "@/lib/mensagensErro";
 import { LIMITES } from "@/lib/validacaoEntrada";
 import Sidebar from "@/components/Sidebar";
@@ -180,7 +180,7 @@ export default function DashboardPage() {
   const eventos = [
     ...diagnosticos.map((d) => ({
       tipo: "diagnostico" as const,
-      label: `Diagnóstico — ${d.area}`,
+      label: `Diagnóstico — ${nomeArea(d.area)}`,
       score: d.score,
       data: d.created_at,
       href: "/diagnostico",
@@ -188,7 +188,7 @@ export default function DashboardPage() {
     ...entrevistas.map((e) => ({
       tipo: "entrevista" as const,
       label: e.feedback?.area
-        ? `Entrevista — ${e.feedback.area}`
+        ? `Entrevista — ${nomeArea(e.feedback.area)}`
         : `Entrevista ${e.type === "tecnica" ? "técnica" : "comportamental"} (${e.language})`,
       score: e.feedback?.score ?? null,
       data: e.created_at,
@@ -307,7 +307,7 @@ export default function DashboardPage() {
                       <span className="text-ink-faint text-sm">/100</span>
                     </p>
                     <p className="text-ink-muted text-xs mt-1">
-                      {ultimoDiagnostico.area} · refazer
+                      {nomeArea(ultimoDiagnostico.area)} · refazer
                     </p>
                   </>
                 ) : (

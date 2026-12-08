@@ -8,7 +8,7 @@ const PIPELINE = [
     tag: "diagnóstico",
     title: "Descubra seus gaps antes do recrutador",
     description:
-      "Um quiz técnico adaptativo na sua área — frontend, backend, full stack, mobile ou dados — que aponta exatamente onde estudar antes de aplicar.",
+      "Um quiz técnico adaptativo na sua área — frontend, backend, full stack, mobile, dados ou cibersegurança — que aponta exatamente onde estudar antes de aplicar.",
     icon: Target,
     href: "/diagnostico",
   },

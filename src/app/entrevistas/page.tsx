@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import type { Profile, RespostaEntrevista, FeedbackEntrevista } from "@/lib/types";
-import type { AreaDiagnostico, NivelAlvo } from "@/lib/diagnostico";
+import { nomeArea, textosStack, type AreaDiagnostico, type NivelAlvo } from "@/lib/diagnostico";
 import {
   MINIMO_PERGUNTAS_ENTREVISTA,
   MAXIMO_PERGUNTAS_ENTREVISTA,
@@ -28,6 +28,7 @@ import {
   Rocket,
   Smartphone,
   Database,
+  ShieldCheck,
   Timer,
   BarChart3,
   FileText,
@@ -57,6 +58,7 @@ const AREAS: { id: AreaDiagnostico; label: string; icon: typeof Palette; desc: s
   { id: "fullstack", label: "Full Stack", icon: Rocket, desc: "Frontend + Backend" },
   { id: "mobile", label: "Mobile", icon: Smartphone, desc: "Apps Android e iOS: Flutter, React Native, nativo..." },
   { id: "dados", label: "Dados", icon: Database, desc: "SQL, Python, BI e pipelines" },
+  { id: "ciberseguranca", label: "Cibersegurança", icon: ShieldCheck, desc: "SOC, pentest, AppSec, cloud e GRC" },
 ];
 
 const NIVEIS: { id: NivelAlvo; label: string; desc: string }[] = [
@@ -498,10 +500,10 @@ export default function EntrevistasPage() {
               {areaSelecionada && (
                 <div>
                   <h3 className="text-sm font-semibold text-ink mb-1">
-                    Tecnologias que você usa
+                    {textosStack(areaSelecionada).titulo}
                   </h3>
                   <p className="text-ink-faint text-xs mb-3">
-                    As perguntas técnicas serão feitas nessa stack.
+                    {textosStack(areaSelecionada).ajuda}
                   </p>
                   <StackSelect area={areaSelecionada} value={stack} onChange={setStack} />
                 </div>
@@ -642,7 +644,7 @@ export default function EntrevistasPage() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-medium text-ink truncate capitalize">
-                          {item.feedback?.area || "Entrevista"}
+                          {item.feedback?.area ? nomeArea(item.feedback.area) : "Entrevista"}
                           {item.feedback?.nivel_alvo
                             ? ` · ${NIVEIS.find((n) => n.id === item.feedback?.nivel_alvo)?.label ?? item.feedback.nivel_alvo}`
                             : ""}
@@ -671,7 +673,7 @@ export default function EntrevistasPage() {
               <div>
                 <h2 className="font-bold text-ink flex items-center gap-2">
                   <Mic size={16} className="text-brass" />
-                  Entrevista — {areaSelecionada}
+                  Entrevista — {areaSelecionada && nomeArea(areaSelecionada)}
                   <span className="text-ink-faint text-xs font-normal truncate">
                     {stack.join(", ")}
                   </span>
@@ -904,7 +906,7 @@ export default function EntrevistasPage() {
                 Feedback da Entrevista
               </h2>
               <p className="text-ink-muted mt-1">
-                Entrevista de {areaSelecionada} · nível alvo:{" "}
+                Entrevista de {areaSelecionada && nomeArea(areaSelecionada)} · nível alvo:{" "}
                 {NIVEIS.find((n) => n.id === nivelSelecionado)?.label} · {respostas.length}{" "}
                 perguntas
               </p>

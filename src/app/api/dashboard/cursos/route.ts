@@ -1,5 +1,6 @@
 import { gerarJson, REGRA_CONTEUDO_DO_CANDIDATO } from "@/lib/anthropic";
 import { exigirUsuario } from "@/lib/auth";
+import { profissionalDaArea } from "@/lib/diagnostico";
 import { lerCorpo, validarEntradaCursos } from "@/lib/validacaoEntrada";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -21,13 +22,17 @@ export async function POST(req: NextRequest) {
     const data = await gerarJson<{ sugestoes: unknown[] }>(
       {
         max_tokens: 1536,
-        system: `Você é um mentor de carreira tech que recomenda o que estudar a seguir para desenvolvedores júnior de ${area || "tecnologia"}.
+        system: `Você é um mentor de carreira tech que recomenda o que estudar a seguir para ${area ? `${profissionalDaArea(area)} em início de carreira` : "profissionais de tecnologia em início de carreira"}.
 
 Você recebeu uma lista de dificuldades identificadas em diagnósticos técnicos, auditorias de perfil (LinkedIn, GitHub, currículo) e simulações de entrevista desse candidato. Agrupe dificuldades relacionadas entre si e sugira de 3 a 5 temas de estudo objetivos, dos mais urgentes para os menos urgentes.
 
 Regras:
 - NUNCA invente URLs ou nomes de cursos específicos que você não tenha certeza que existem.
-- Em "onde_estudar", cite apenas nomes de plataformas, documentações ou canais amplamente conhecidos (ex.: "MDN Web Docs", "documentação oficial do React", "freeCodeCamp", "Rocketseat", "Origamid", "Alura"), sem link, só o nome.
+- Em "onde_estudar", cite apenas nomes de plataformas, documentações ou canais amplamente conhecidos (ex.: ${
+          area === "ciberseguranca"
+            ? `"TryHackMe", "Hack The Box Academy", "OWASP", "MITRE ATT&CK", "NIST Cybersecurity Framework", "Cisco Networking Academy"`
+            : `"MDN Web Docs", "documentação oficial do React", "freeCodeCamp", "Rocketseat", "Origamid", "Alura"`
+        }), sem link, só o nome.
 - Priorize temas que aparecem repetidas vezes entre as dificuldades ou que são pré-requisito para os demais.
 
 Responda APENAS em JSON válido com essa estrutura:

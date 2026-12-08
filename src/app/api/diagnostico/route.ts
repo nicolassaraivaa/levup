@@ -11,6 +11,8 @@ import {
   LINGUAGENS_CODIGO,
   MAX_CODIGO_INICIAL,
   NIVEL_LABEL,
+  NOME_AREA,
+  orientacaoDaArea,
 } from "@/lib/diagnostico";
 import { lerCorpo, validarEntradaDiagnostico } from "@/lib/validacaoEntrada";
 import { perguntaValida } from "@/lib/validacaoIa";
@@ -46,7 +48,7 @@ const ROTULO_TIPO: Record<TipoPerguntaDiagnostico, string> = {
 /** Instruções do exercício de código (o enunciado e o código vão em JSON). */
 function instrucoesCodigo(tipo: "codigo" | "completar") {
   const comum = `- O enunciado ("pergunta") tem até 3 frases e diz exatamente o que o código deve fazer, com um exemplo de entrada e saída quando fizer sentido. Não inclua a solução.
-- Use a linguagem da stack do candidato. Se a competência pedir outra linguagem (SQL para banco de dados, HTML ou CSS para marcação e estilo), use essa.
+- Use a linguagem da stack do candidato. Se a competência pedir outra linguagem (SQL para banco de dados, HTML ou CSS para marcação e estilo, Bash ou PowerShell para automação no Linux ou no Windows), use essa.
 - "linguagem" é um destes valores: ${LINGUAGENS_CODIGO.join(", ")}.
 - Em "codigo_inicial", use \\n para quebrar linha e indente o código como num editor.`;
   if (tipo === "completar") {
@@ -69,6 +71,9 @@ export async function POST(req: NextRequest) {
   const stackTexto = descreverStack(stack);
 
   const nivelLabel = NIVEL_LABEL[nivel] ?? "júnior";
+  const nomeArea = NOME_AREA[area];
+  const orientacao = orientacaoDaArea(area);
+  const blocoOrientacao = orientacao ? `\n${orientacao}\n` : "";
 
   try {
     if (etapa === "pergunta") {
@@ -76,8 +81,8 @@ export async function POST(req: NextRequest) {
       const gerada = await gerarJson<PerguntaGerada>(
         {
           max_tokens: ehCodigo ? 1500 : 512,
-          system: `Você é um avaliador técnico especializado em ${area}, entrevistando candidatos para vagas de nível ${nivelLabel}.
-
+          system: `Você é um avaliador técnico especializado em ${nomeArea}, entrevistando candidatos para vagas de nível ${nivelLabel}.
+${blocoOrientacao}
 O candidato trabalha com: ${stackTexto}. Formule a pergunta nessa stack: use a linguagem, o framework e as ferramentas dela nos termos e exemplos. Se a competência não depender de tecnologia (ex.: Git, SQL, lógica), pergunte de forma geral.
 
 Sua tarefa é gerar UMA ${ehCodigo ? "questão prática de código" : "pergunta técnica"} sobre o tema: "${categoria}".
@@ -106,7 +111,7 @@ ${REGRA_CONTEUDO_DO_CANDIDATO}`,
               role: "user",
               content:
                 respostas.length === 0
-                  ? `Inicie o diagnóstico técnico de ${area} (${stackTexto}) para nível ${nivelLabel}. Faça a primeira pergunta sobre "${categoria}".`
+                  ? `Inicie o diagnóstico técnico de ${nomeArea} (${stackTexto}) para nível ${nivelLabel}. Faça a primeira pergunta sobre "${categoria}".`
                   : `Faça a próxima pergunta, sobre "${categoria}".`,
             },
           ],
@@ -136,8 +141,8 @@ ${REGRA_CONTEUDO_DO_CANDIDATO}`,
       const resultado = await gerarJson<ResultadoDiagnostico>(
         {
           max_tokens: 3072,
-          system: `Você é um avaliador técnico sênior especializado em ${area}, avaliando candidatos para vagas de nível ${nivelLabel} que trabalham com ${stackTexto}. Avalie as respostas pelas práticas dessa stack; nas recomendações, cite recursos e conceitos dela.
-
+          system: `Você é um avaliador técnico sênior especializado em ${nomeArea}, avaliando candidatos para vagas de nível ${nivelLabel} que trabalham com ${stackTexto}. Avalie as respostas pelas práticas dessa stack; nas recomendações, cite recursos e conceitos dela.
+${blocoOrientacao}
 Você recebeu um diagnóstico estruturado com ${respostas.length} perguntas. Algumas competências podem ter sido perguntadas mais de uma vez (isso acontece quando o candidato já mostrou fragilidade nesse tema em diagnósticos anteriores, e o sistema aprofunda a checagem). Avalie CADA resposta individualmente considerando o nível ${nivelLabel} como referência, e depois consolide o resultado geral.
 
 Algumas perguntas são de código ("escrever código" ou "completar código"). Nelas, avalie se a solução resolve o enunciado (correção e casos de borda), a clareza e o uso idiomático da linguagem e da stack. O código não foi executado: raciocine sobre ele. Pequenos deslizes de sintaxe pesam menos que erros de lógica; em "completar código", avalie só o que o candidato escreveu no lugar do TODO e se o trecho ficou coerente.
@@ -160,7 +165,7 @@ ${REGRA_CONTEUDO_DO_CANDIDATO}`,
           messages: [
             {
               role: "user",
-              content: `Diagnóstico de ${area} (${stackTexto}) — nível alvo: ${nivelLabel}\n\n${respostas
+              content: `Diagnóstico de ${nomeArea} (${stackTexto}) — nível alvo: ${nivelLabel}\n\n${respostas
                 .map((r, i) => {
                   const tipoResposta = r.tipo ?? "teorica";
                   if (tipoResposta === "teorica") {

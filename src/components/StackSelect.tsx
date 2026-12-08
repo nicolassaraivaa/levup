@@ -7,6 +7,7 @@ import {
   MAX_TAMANHO_TECNOLOGIA,
   STACKS,
   tecnologiaValida,
+  textosStack,
   type AreaDiagnostico,
 } from "@/lib/diagnostico";
 
@@ -28,6 +29,7 @@ export default function StackSelect({
   const sugestoes = STACKS[area];
   const personalizadas = value.filter((t) => !sugestoes.includes(t));
   const cheia = value.length >= MAX_STACK;
+  const textos = textosStack(area);
 
   function alternar(tecnologia: string) {
     setErro("");
@@ -39,15 +41,15 @@ export default function StackSelect({
     const nome = outra.trim().replace(/\s+/g, " ");
     if (!nome) return;
     if (!tecnologiaValida(area, nome)) {
-      setErro("Use só o nome da tecnologia: letras, números e + # . / ( ) -.");
+      setErro("Use só o nome: letras, números e + # . / ( ) -.");
       return;
     }
     if (value.some((t) => t.toLowerCase() === nome.toLowerCase())) {
-      setErro("Essa tecnologia já está na lista.");
+      setErro("Esse item já está na lista.");
       return;
     }
     if (cheia) {
-      setErro(`Escolha no máximo ${MAX_STACK} tecnologias.`);
+      setErro(`Escolha no máximo ${MAX_STACK} ${textos.item}.`);
       return;
     }
     onChange([...value, nome]);
@@ -91,8 +93,8 @@ export default function StackSelect({
             }
           }}
           maxLength={MAX_TAMANHO_TECNOLOGIA}
-          placeholder="Outra tecnologia (ex.: Elixir, Laravel)"
-          aria-label="Outra tecnologia"
+          placeholder={textos.placeholder}
+          aria-label={textos.placeholder}
           className="flex-1 min-w-0 bg-surface border border-hairline-strong rounded-lg px-3 py-2 text-sm text-ink placeholder-ink-faint focus:outline-none focus:border-brass"
         />
         <button
@@ -107,7 +109,7 @@ export default function StackSelect({
       </div>
       <p className={`text-xs mt-1.5 ${erro ? "text-rust" : "text-ink-faint"}`}>
         {erro ||
-          `Escolha de 1 a ${MAX_STACK} tecnologias. As perguntas serão feitas nelas.`}
+          `Escolha de 1 a ${MAX_STACK} ${textos.item}. As perguntas serão feitas nelas.`}
       </p>
     </div>
   );

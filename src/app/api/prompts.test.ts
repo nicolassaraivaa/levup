@@ -270,3 +270,51 @@ describe("CV: currículo enviado (análise ATS)", () => {
     expect((await res.json()).analise.nota_final).toBe(90);
   });
 });
+
+describe("área de Cibersegurança nos prompts", () => {
+  const cyber = CATEGORIAS.ciberseguranca;
+
+  it.each([
+    ["diagnóstico", diagnostico, {
+      area: "ciberseguranca", nivel: "junior", stack: ["SOC / Blue Team", "Splunk"], etapa: "pergunta",
+      respostas: [], categoria: cyber[7],
+    }],
+    ["entrevista", entrevistas, {
+      area: "ciberseguranca", nivel: "junior", stack: ["Pentest / Red Team"], etapa: "pergunta",
+      respostas: [], tipo: "tecnica", tema: cyber[10],
+    }],
+  ])("%s: usa o nome da área, a frente de atuação e só exercícios defensivos", async (_, handler, corpo) => {
+    await handler(requisicao(corpo));
+    const { system } = create.mock.calls[0][0] as Params;
+    expect(system).toContain("Cibersegurança");
+    expect(system).not.toContain("ciberseguranca");
+    expect(system).toContain((corpo.stack as string[])[0]);
+    expect(system).toMatch(/Nunca peça exploit funcional, malware/);
+    expect(system.trimEnd().endsWith(REGRA_CONTEUDO_DO_CANDIDATO)).toBe(true);
+  });
+
+  it("aceita exercício em Bash", async () => {
+    create.mockResolvedValueOnce(resposta(JSON.stringify({
+      pergunta: "Conte as falhas de login por IP.", linguagem: "bash",
+      codigo_inicial: "grep 'Failed password' auth.log | # TODO: complete aqui",
+    })));
+
+    const res = await diagnostico(requisicao({
+      area: "ciberseguranca", nivel: "junior", stack: ["Linux"], etapa: "pergunta",
+      respostas: [], categoria: cyber[7], tipo: "completar",
+    }));
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).linguagem).toBe("bash");
+  });
+
+  it("feedback da entrevista fala em profissionais da área, não em desenvolvedores", async () => {
+    await entrevistas(requisicao({
+      area: "ciberseguranca", nivel: "junior", stack: ["GRC e Compliance"], etapa: "feedback",
+      respostas: [{ tipo: "tecnica", tema: cyber[15], pergunta: "P", resposta: "R", score: 70 }],
+    }));
+    const { system } = create.mock.calls[0][0] as Params;
+    expect(system).toContain("profissionais de Cibersegurança");
+    expect(system).not.toContain("desenvolvedores");
+  });
+});

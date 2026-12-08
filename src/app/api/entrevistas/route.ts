@@ -1,7 +1,13 @@
 import { gerarJson, REGRA_CONTEUDO_DO_CANDIDATO } from "@/lib/anthropic";
 import { exigirUsuario } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
-import { descreverStack, NIVEL_LABEL } from "@/lib/diagnostico";
+import {
+  descreverStack,
+  NIVEL_LABEL,
+  NOME_AREA,
+  orientacaoDaArea,
+  profissionalDaArea,
+} from "@/lib/diagnostico";
 import { deveContinuarEntrevista } from "@/lib/entrevista";
 import { lerCorpo, validarEntradaEntrevista } from "@/lib/validacaoEntrada";
 import { perguntaValida } from "@/lib/validacaoIa";
@@ -15,6 +21,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: entrada.erro }, { status: 400 });
   }
   const { area, nivel, stack, etapa, respostas, tema, tipo } = entrada.dados;
+  const orientacao = orientacaoDaArea(area);
   const stackTexto = descreverStack(stack);
 
   const nivelLabel = NIVEL_LABEL[nivel] ?? "júnior";
@@ -34,8 +41,8 @@ export async function POST(req: NextRequest) {
       }>(
         {
           max_tokens: 512,
-          system: `Você é um entrevistador de tecnologia conduzindo, em português, uma entrevista para uma vaga de ${area} nível ${nivelLabel}, com a stack: ${stackTexto}. A entrevista mistura perguntas técnicas e comportamentais, como uma entrevista real de verdade — nunca revele que você é uma IA.
-
+          system: `Você é um entrevistador de tecnologia conduzindo, em português, uma entrevista para uma vaga de ${NOME_AREA[area]} nível ${nivelLabel}, com a stack: ${stackTexto}. A entrevista mistura perguntas técnicas e comportamentais, como uma entrevista real de verdade — nunca revele que você é uma IA.
+${orientacao ? `\n${orientacao}\n` : ""}
 ${
   anterior
     ? `O candidato acabou de responder a uma pergunta do tipo "${anterior.tipo}" sobre o tema "${anterior.tema}". A pergunta e a resposta estão na última mensagem, entre <pergunta> e <resposta>.
@@ -98,7 +105,7 @@ ${REGRA_CONTEUDO_DO_CANDIDATO}`,
       const feedback = await gerarJson<{ score: number }>(
         {
           max_tokens: 2048,
-          system: `Você é um especialista em recrutamento e desenvolvimento de carreira para desenvolvedores de ${area}, nível ${nivelLabel}, que trabalham com ${stackTexto}.
+          system: `Você é um especialista em recrutamento e desenvolvimento de carreira para ${profissionalDaArea(area)}, nível ${nivelLabel}, que trabalham com ${stackTexto}.
 
 Analise a entrevista completa (perguntas técnicas e comportamentais, com as respostas do candidato e a nota que cada uma já recebeu) e gere um feedback consolidado, em português.
 
@@ -116,7 +123,7 @@ ${REGRA_CONTEUDO_DO_CANDIDATO}`,
           messages: [
             {
               role: "user",
-              content: `Entrevista de ${area} (${stackTexto}), nível alvo ${nivelLabel}:\n\n${respostas
+              content: `Entrevista de ${NOME_AREA[area]} (${stackTexto}), nível alvo ${nivelLabel}:\n\n${respostas
                 .map(
                   (r, i) =>
                     `${i + 1}. [${r.tipo} — ${r.tema}] (nota: ${r.score ?? "N/A"})\nQ: ${r.pergunta}\nA: ${r.resposta}`,

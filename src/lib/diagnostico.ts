@@ -1,6 +1,48 @@
 import type { TipoPerguntaDiagnostico } from "@/lib/types";
 
-export type AreaDiagnostico = "frontend" | "backend" | "fullstack" | "mobile" | "dados";
+export type AreaDiagnostico =
+  | "frontend"
+  | "backend"
+  | "fullstack"
+  | "mobile"
+  | "dados"
+  | "ciberseguranca";
+
+/** Nome da área para telas e prompts ("fullstack" → "Full Stack"). */
+export const NOME_AREA: Record<AreaDiagnostico, string> = {
+  frontend: "Frontend",
+  backend: "Backend",
+  fullstack: "Full Stack",
+  mobile: "Mobile",
+  dados: "Dados",
+  ciberseguranca: "Cibersegurança",
+};
+
+/** Nome de uma área salva no histórico (devolve o texto como veio se não for conhecida). */
+export function nomeArea(area: string): string {
+  return NOME_AREA[area as AreaDiagnostico] ?? area;
+}
+
+/** Como chamar quem atua na área, nos prompts. */
+export function profissionalDaArea(area: AreaDiagnostico): string {
+  return area === "ciberseguranca"
+    ? "profissionais de Cibersegurança"
+    : `desenvolvedores de ${NOME_AREA[area]}`;
+}
+
+/**
+ * Orientação extra da área para os prompts de pergunta e avaliação.
+ * Em Cibersegurança, a stack é a frente de atuação (SOC, pentest, AppSec...)
+ * mais as ferramentas, e os exercícios de código são sempre defensivos.
+ */
+export function orientacaoDaArea(area: AreaDiagnostico): string {
+  if (area !== "ciberseguranca") return "";
+  return `Orientação da área de Cibersegurança:
+- A "stack" do candidato pode ter a frente em que ele atua (ex.: SOC / Blue Team, Pentest / Red Team, AppSec / DevSecOps, Cloud Security, GRC e Compliance) e as ferramentas que usa. Aborde cada tema pelo ângulo dessa frente: para SOC, detecção, triagem de alertas e resposta; para Pentest, metodologia, evidências e relatório; para AppSec, código seguro e correção; para GRC, risco, controles e normas.
+- Prefira cenários do dia a dia: um alerta no SIEM, um trecho de log, uma requisição HTTP suspeita, uma configuração insegura, um achado de pentest para priorizar.
+- Exercícios de código são sempre defensivos ou de análise: ler logs e detectar um padrão (ex.: força bruta), corrigir código vulnerável, validar entrada, calcular e comparar hashes, automatizar uma verificação. Nunca peça exploit funcional, malware, evasão de defesas nem ataque a sistemas reais.
+- Use os nomes oficiais: MITRE ATT&CK, OWASP Top 10, NIST CSF, ISO/IEC 27001, LGPD, CVE e CVSS.`;
+}
 export type NivelAlvo = "estagio" | "junior" | "pleno";
 
 export const NIVEL_LABEL: Record<NivelAlvo, string> = {
@@ -108,6 +150,25 @@ export const CATEGORIAS: Record<AreaDiagnostico, string[]> = {
     "Comunicação de insights para o negócio",
     "Git e fluxo de trabalho colaborativo",
   ],
+  ciberseguranca: [
+    "Fundamentos: tríade CIA, ameaças, vulnerabilidades e risco",
+    "Redes: TCP/IP, portas, protocolos e firewalls",
+    "Linux: permissões, processos, serviços e logs",
+    "Windows e Active Directory",
+    "Criptografia: hashing, cifras simétricas e assimétricas, TLS",
+    "Identidade e acesso: autenticação, MFA e privilégio mínimo",
+    "Segurança de aplicações web: OWASP Top 10",
+    "Análise de logs e detecção de ameaças",
+    "SIEM: alertas, correlação e regras de detecção",
+    "Resposta a incidentes e forense básica",
+    "Testes de invasão: metodologia, reconhecimento e relatório",
+    "Gestão de vulnerabilidades: CVE, CVSS, priorização e patches",
+    "Hardening de sistemas e serviços",
+    "Segurança em nuvem e modelo de responsabilidade compartilhada",
+    "Scripting para automação de segurança",
+    "Frameworks e normas: MITRE ATT&CK, NIST CSF, ISO 27001 e LGPD",
+    "Engenharia social, phishing e conscientização",
+  ],
 };
 
 // Competências que mudaram de nome quando deixaram de citar uma tecnologia.
@@ -171,7 +232,47 @@ export const STACKS: Record<AreaDiagnostico, string[]> = {
     "Ionic",
   ],
   dados: ["Python (Pandas)", "SQL", "R", "Spark", "Power BI", "Tableau", "Excel"],
+  // Frentes de atuação primeiro, depois as ferramentas mais pedidas em vaga.
+  ciberseguranca: [
+    "SOC / Blue Team",
+    "Pentest / Red Team",
+    "AppSec / DevSecOps",
+    "Cloud Security",
+    "GRC e Compliance",
+    "Linux",
+    "Python",
+    "Splunk",
+    "Wazuh",
+    "Burp Suite",
+    "Wireshark",
+    "Nmap",
+  ],
 };
+
+/** Textos da escolha de stack, que em Cibersegurança inclui a frente de atuação. */
+export const TEXTOS_STACK: Record<"padrao" | "ciberseguranca", {
+  titulo: string;
+  ajuda: string;
+  placeholder: string;
+  item: string;
+}> = {
+  padrao: {
+    titulo: "Tecnologias que você usa",
+    ajuda: "As perguntas técnicas serão feitas nessa stack.",
+    placeholder: "Outra tecnologia (ex.: Elixir, Laravel)",
+    item: "tecnologias",
+  },
+  ciberseguranca: {
+    titulo: "Sua frente de atuação e ferramentas",
+    ajuda: "As perguntas seguem a frente escolhida (SOC, pentest, AppSec...) e as ferramentas que você usa.",
+    placeholder: "Outra (ex.: Microsoft Sentinel, CrowdStrike)",
+    item: "frentes ou ferramentas",
+  },
+};
+
+export function textosStack(area: AreaDiagnostico) {
+  return area === "ciberseguranca" ? TEXTOS_STACK.ciberseguranca : TEXTOS_STACK.padrao;
+}
 
 /** O candidato marca de 1 a MAX_STACK tecnologias. */
 export const MAX_STACK = 3;
@@ -224,6 +325,15 @@ const COMPETENCIAS_CONCEITUAIS = new Set([
   "Avaliação de modelos e métricas",
   "Qualidade e governança de dados",
   "Comunicação de insights para o negócio",
+  "Fundamentos: tríade CIA, ameaças, vulnerabilidades e risco",
+  "Windows e Active Directory",
+  "Identidade e acesso: autenticação, MFA e privilégio mínimo",
+  "Resposta a incidentes e forense básica",
+  "Testes de invasão: metodologia, reconhecimento e relatório",
+  "Gestão de vulnerabilidades: CVE, CVSS, priorização e patches",
+  "Segurança em nuvem e modelo de responsabilidade compartilhada",
+  "Frameworks e normas: MITRE ATT&CK, NIST CSF, ISO 27001 e LGPD",
+  "Engenharia social, phishing e conscientização",
 ]);
 
 export function competenciaPedeCodigo(categoria: string): boolean {
@@ -265,6 +375,8 @@ export const LINGUAGENS_CODIGO = [
   "html",
   "css",
   "r",
+  "bash",
+  "powershell",
 ] as const;
 export type LinguagemCodigo = (typeof LINGUAGENS_CODIGO)[number];
 

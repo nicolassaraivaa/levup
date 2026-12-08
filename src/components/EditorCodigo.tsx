@@ -21,6 +21,8 @@ import { swift } from "@codemirror/legacy-modes/mode/swift";
 import { ruby } from "@codemirror/legacy-modes/mode/ruby";
 import { r } from "@codemirror/legacy-modes/mode/r";
 import { rust } from "@codemirror/legacy-modes/mode/rust";
+import { shell } from "@codemirror/legacy-modes/mode/shell";
+import { powerShell } from "@codemirror/legacy-modes/mode/powershell";
 
 /** Destaque de sintaxe de cada linguagem aceita nos exercícios. */
 function linguagem(nome: string): Extension {
@@ -64,6 +66,10 @@ function linguagem(nome: string): Extension {
       return StreamLanguage.define(r);
     case "rust":
       return StreamLanguage.define(rust);
+    case "bash":
+      return StreamLanguage.define(shell);
+    case "powershell":
+      return StreamLanguage.define(powerShell);
     default:
       return [];
   }

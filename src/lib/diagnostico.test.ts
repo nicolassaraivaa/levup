@@ -9,6 +9,12 @@ import {
   tecnologiaValida,
   tiposDoPlano,
   competenciaPedeCodigo,
+  LINGUAGENS_CODIGO,
+  NOME_AREA,
+  nomeArea,
+  orientacaoDaArea,
+  profissionalDaArea,
+  textosStack,
 } from "@/lib/diagnostico";
 
 describe("agregarHistoricoCategorias", () => {
@@ -149,5 +155,52 @@ describe("tiposDoPlano", () => {
     ]);
     expect(competenciaPedeCodigo("Comunicação de insights para o negócio")).toBe(false);
     expect(competenciaPedeCodigo("Design de APIs REST")).toBe(true);
+  });
+});
+
+describe("área de Cibersegurança", () => {
+  const area = "ciberseguranca" as const;
+
+  it("tem competências suficientes para um diagnóstico e nenhuma repetida", () => {
+    expect(CATEGORIAS[area].length).toBeGreaterThanOrEqual(MINIMO_PERGUNTAS);
+    expect(new Set(CATEGORIAS[area]).size).toBe(CATEGORIAS[area].length);
+    expect(montarPlanoCategorias(area, [])).toHaveLength(MINIMO_PERGUNTAS);
+  });
+
+  it("as frentes de atuação e as ferramentas sugeridas são válidas", () => {
+    for (const item of ["SOC / Blue Team", "Pentest / Red Team", "AppSec / DevSecOps", "Splunk"]) {
+      expect(STACKS[area]).toContain(item);
+      expect(tecnologiaValida(area, item)).toBe(true);
+    }
+    expect(tecnologiaValida(area, "Microsoft Sentinel")).toBe(true);
+  });
+
+  it("perguntas de código só em competências práticas", () => {
+    expect(competenciaPedeCodigo("Análise de logs e detecção de ameaças")).toBe(true);
+    expect(competenciaPedeCodigo("Segurança de aplicações web: OWASP Top 10")).toBe(true);
+    expect(competenciaPedeCodigo("Scripting para automação de segurança")).toBe(true);
+    expect(
+      competenciaPedeCodigo("Frameworks e normas: MITRE ATT&CK, NIST CSF, ISO 27001 e LGPD"),
+    ).toBe(false);
+    expect(competenciaPedeCodigo("Resposta a incidentes e forense básica")).toBe(false);
+    // Num plano sem histórico, ainda há perguntas de código.
+    expect(tiposDoPlano(montarPlanoCategorias(area, []))).toContain("completar");
+  });
+
+  it("aceita Bash e PowerShell nos exercícios", () => {
+    expect(LINGUAGENS_CODIGO).toContain("bash");
+    expect(LINGUAGENS_CODIGO).toContain("powershell");
+  });
+
+  it("os prompts recebem o nome da área e as regras de exercícios defensivos", () => {
+    expect(NOME_AREA[area]).toBe("Cibersegurança");
+    expect(nomeArea("fullstack")).toBe("Full Stack");
+    expect(nomeArea("area-antiga")).toBe("area-antiga");
+    expect(profissionalDaArea(area)).toBe("profissionais de Cibersegurança");
+    expect(profissionalDaArea("backend")).toBe("desenvolvedores de Backend");
+    expect(orientacaoDaArea(area)).toMatch(/Nunca peça exploit funcional, malware/);
+    expect(orientacaoDaArea("frontend")).toBe("");
+    expect(textosStack(area).titulo).toMatch(/frente de atuação/);
+    expect(textosStack("dados").titulo).toBe("Tecnologias que você usa");
   });
 });

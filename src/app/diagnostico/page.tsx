@@ -14,6 +14,8 @@ import {
   agregarHistoricoCategorias,
   montarPlanoCategorias,
   tiposDoPlano,
+  nomeArea,
+  textosStack,
   type AreaDiagnostico,
   type NivelAlvo,
 } from "@/lib/diagnostico";
@@ -29,6 +31,7 @@ import {
   Rocket,
   Smartphone,
   Database,
+  ShieldCheck,
   Loader2,
   BarChart3,
   FileText,
@@ -75,6 +78,8 @@ const NOME_LINGUAGEM: Record<string, string> = {
   html: "HTML",
   css: "CSS",
   r: "R",
+  bash: "Bash",
+  powershell: "PowerShell",
 };
 
 async function postDiagnostico(body: object) {
@@ -120,6 +125,12 @@ const AREAS: { id: AreaDiagnostico; label: string; icon: typeof Palette; desc: s
     label: "Dados",
     icon: Database,
     desc: "SQL, Python, BI e pipelines",
+  },
+  {
+    id: "ciberseguranca",
+    label: "Cibersegurança",
+    icon: ShieldCheck,
+    desc: "SOC, pentest, AppSec, cloud e GRC",
   },
 ];
 
@@ -396,10 +407,10 @@ export default function DiagnosticoPage() {
             {areaSelecionada && (
               <div className="mb-8">
                 <h3 className="text-sm font-semibold text-ink mb-1">
-                  Tecnologias que você usa
+                  {textosStack(areaSelecionada).titulo}
                 </h3>
                 <p className="text-ink-faint text-xs mb-3">
-                  As perguntas técnicas serão feitas nessa stack.
+                  {textosStack(areaSelecionada).ajuda}
                 </p>
                 <StackSelect area={areaSelecionada} value={stack} onChange={setStack} />
               </div>
@@ -441,7 +452,7 @@ export default function DiagnosticoPage() {
             <div className="mb-6 flex items-center justify-between gap-x-4 gap-y-1 flex-wrap">
               <h2 className="text-xl font-bold text-ink flex items-center gap-x-2.5 gap-y-0.5 flex-wrap">
                 <Target size={20} className="text-brass" />
-                Diagnóstico — {areaSelecionada}
+                Diagnóstico — {areaSelecionada && nomeArea(areaSelecionada)}
                 <span className="text-ink-faint text-sm font-normal">
                   {stack.join(", ")}
                 </span>
@@ -570,7 +581,7 @@ export default function DiagnosticoPage() {
                 Resultado do Diagnóstico
               </h2>
               <p className="text-ink-muted mt-1">
-                Área: {areaSelecionada} · Stack: {stack.join(", ")} · Nível alvo:{" "}
+                Área: {areaSelecionada && nomeArea(areaSelecionada)} · Stack: {stack.join(", ")} · Nível alvo:{" "}
                 {nivelAlvoLabel}
               </p>
             </div>
