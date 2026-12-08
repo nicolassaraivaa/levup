@@ -14,6 +14,7 @@ import {
 import { mensagemDeErro } from "@/lib/mensagensErro";
 import { LIMITES } from "@/lib/validacaoEntrada";
 import Sidebar from "@/components/Sidebar";
+import StackSelect from "@/components/StackSelect";
 import {
   Target,
   Palette,
@@ -49,13 +50,13 @@ const AREAS: { id: AreaDiagnostico; label: string; icon: typeof Palette; desc: s
     id: "frontend",
     label: "Frontend",
     icon: Palette,
-    desc: "HTML, CSS, JavaScript, React",
+    desc: "Interfaces web: React, Vue, Angular...",
   },
   {
     id: "backend",
     label: "Backend",
     icon: Settings,
-    desc: "Node.js, APIs, Banco de dados",
+    desc: "APIs e servidores: Java, Python, Node, C#, Go...",
   },
   {
     id: "fullstack",
@@ -67,7 +68,7 @@ const AREAS: { id: AreaDiagnostico; label: string; icon: typeof Palette; desc: s
     id: "mobile",
     label: "Mobile",
     icon: Smartphone,
-    desc: "React Native, Flutter",
+    desc: "Apps Android e iOS: Flutter, React Native, nativo...",
   },
   {
     id: "dados",
@@ -89,6 +90,7 @@ export default function DiagnosticoPage() {
   );
   const [areaSelecionada, setAreaSelecionada] = useState<AreaDiagnostico | "">("");
   const [nivelSelecionado, setNivelSelecionado] = useState<NivelAlvo | "">("");
+  const [stack, setStack] = useState<string[]>([]);
   const [perguntaAtual, setPerguntaAtual] = useState("");
   const [categoriaAtual, setCategoriaAtual] = useState("");
   const [resposta, setResposta] = useState("");
@@ -155,6 +157,7 @@ export default function DiagnosticoPage() {
       const data = await postDiagnostico({
         area: areaSelecionada,
         nivel: nivelSelecionado,
+        stack,
         etapa: "pergunta",
         respostas: [],
         categoria: plano[0],
@@ -186,6 +189,7 @@ export default function DiagnosticoPage() {
         const data = await postDiagnostico({
           area: areaSelecionada,
           nivel: nivelSelecionado,
+          stack,
           etapa: "resultado",
           respostas: novasRespostas,
         });
@@ -200,7 +204,7 @@ export default function DiagnosticoPage() {
             area: areaSelecionada,
             score: data.resultado.score,
             gaps: data.resultado.gaps,
-            result: { ...data.resultado, nivel_alvo: nivelSelecionado },
+            result: { ...data.resultado, nivel_alvo: nivelSelecionado, stack },
           });
         }
 
@@ -210,6 +214,7 @@ export default function DiagnosticoPage() {
         const data = await postDiagnostico({
           area: areaSelecionada,
           nivel: nivelSelecionado,
+          stack,
           etapa: "pergunta",
           respostas: novasRespostas,
           categoria: proximaCategoria,
@@ -228,6 +233,7 @@ export default function DiagnosticoPage() {
     setEtapa("selecao");
     setAreaSelecionada("");
     setNivelSelecionado("");
+    setStack([]);
     setPerguntaAtual("");
     setCategoriaAtual("");
     setResposta("");
@@ -272,7 +278,10 @@ export default function DiagnosticoPage() {
               {AREAS.map((area) => (
                 <button
                   key={area.id}
-                  onClick={() => setAreaSelecionada(area.id)}
+                  onClick={() => {
+                    if (area.id !== areaSelecionada) setStack([]);
+                    setAreaSelecionada(area.id);
+                  }}
                   className={`p-5 rounded-2xl border text-left transition sm:last:odd:col-span-2 ${
                     areaSelecionada === area.id
                       ? "border-brass bg-brass-wash"
@@ -287,6 +296,18 @@ export default function DiagnosticoPage() {
                 </button>
               ))}
             </div>
+
+            {areaSelecionada && (
+              <div className="mb-8">
+                <h3 className="text-sm font-semibold text-ink mb-1">
+                  Tecnologias que você usa
+                </h3>
+                <p className="text-ink-faint text-xs mb-3">
+                  As perguntas técnicas serão feitas nessa stack.
+                </p>
+                <StackSelect area={areaSelecionada} value={stack} onChange={setStack} />
+              </div>
+            )}
 
             <h3 className="text-sm font-semibold text-ink mb-3">
               Nível da vaga que você busca
@@ -310,7 +331,7 @@ export default function DiagnosticoPage() {
 
             <button
               onClick={iniciarDiagnostico}
-              disabled={!areaSelecionada || !nivelSelecionado || loading}
+              disabled={!areaSelecionada || !nivelSelecionado || stack.length === 0 || loading}
               className="w-full bg-brass hover:bg-brass-strong disabled:opacity-50 text-background font-semibold py-4 rounded-xl transition flex items-center justify-center gap-2"
             >
               {loading ? "Gerando diagnóstico..." : "Iniciar Diagnóstico"}
@@ -325,6 +346,9 @@ export default function DiagnosticoPage() {
               <h2 className="text-xl font-bold text-ink flex items-center gap-2.5">
                 <Target size={20} className="text-brass" />
                 Diagnóstico — {areaSelecionada}
+                <span className="text-ink-faint text-sm font-normal">
+                  {stack.join(", ")}
+                </span>
               </h2>
               <span className="text-ink-muted text-sm">
                 Pergunta {respostas.length + 1} de {totalPerguntas}
@@ -404,7 +428,8 @@ export default function DiagnosticoPage() {
                 Resultado do Diagnóstico
               </h2>
               <p className="text-ink-muted mt-1">
-                Área: {areaSelecionada} · Nível alvo: {nivelAlvoLabel}
+                Área: {areaSelecionada} · Stack: {stack.join(", ")} · Nível alvo:{" "}
+                {nivelAlvoLabel}
               </p>
             </div>
 

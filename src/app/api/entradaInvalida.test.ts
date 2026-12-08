@@ -47,11 +47,11 @@ function requisicao(corpo: unknown) {
 }
 
 const diag = (extra = {}) => ({
-  area: "frontend", nivel: "junior", etapa: "pergunta", respostas: [], categoria: FRONT[0], ...extra,
+  area: "frontend", nivel: "junior", stack: ["TypeScript"], etapa: "pergunta", respostas: [], categoria: FRONT[0], ...extra,
 });
 const respDiag = { categoria: FRONT[0], pergunta: "P?", resposta: "R" };
 const entr = (extra = {}) => ({
-  area: "backend", nivel: "pleno", etapa: "pergunta", respostas: [],
+  area: "backend", nivel: "pleno", stack: ["TypeScript"], etapa: "pergunta", respostas: [],
   tipo: "comportamental", tema: TEMAS_COMPORTAMENTAIS[0], ...extra,
 });
 const respEntr = { tipo: "comportamental", tema: TEMAS_COMPORTAMENTAIS[0], pergunta: "P?", resposta: "R", score: 50 };

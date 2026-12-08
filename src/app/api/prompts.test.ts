@@ -73,17 +73,17 @@ const respEntr = {
 
 const CASOS: [string, (req: NextRequest) => Promise<Response>, unknown][] = [
   ["diagnóstico (pergunta)", diagnostico, {
-    area: "frontend", nivel: "junior", etapa: "pergunta", respostas: [respDiag], categoria: FRONT[1],
+    area: "frontend", nivel: "junior", stack: ["TypeScript"], etapa: "pergunta", respostas: [respDiag], categoria: FRONT[1],
   }],
   ["diagnóstico (resultado)", diagnostico, {
-    area: "frontend", nivel: "junior", etapa: "resultado", respostas: [respDiag],
+    area: "frontend", nivel: "junior", stack: ["TypeScript"], etapa: "resultado", respostas: [respDiag],
   }],
   ["entrevista (pergunta)", entrevistas, {
-    area: "frontend", nivel: "junior", etapa: "pergunta", respostas: [respEntr],
+    area: "frontend", nivel: "junior", stack: ["TypeScript"], etapa: "pergunta", respostas: [respEntr],
     tipo: "tecnica", tema: FRONT[2],
   }],
   ["entrevista (feedback)", entrevistas, {
-    area: "frontend", nivel: "junior", etapa: "feedback", respostas: [respEntr],
+    area: "frontend", nivel: "junior", stack: ["TypeScript"], etapa: "feedback", respostas: [respEntr],
   }],
   ["auditoria", auditoria, { objetivo: "primeiro_emprego", modo: "texto", texto: MARCA }],
   ["CV com vaga em texto", cv, {
@@ -107,10 +107,10 @@ describe.each(CASOS)("%s", (_, handler, corpo) => {
 
 describe("perguntas geradas pela IA", () => {
   const pedidoDiagnostico = {
-    area: "frontend", nivel: "junior", etapa: "pergunta", respostas: [], categoria: FRONT[0],
+    area: "frontend", nivel: "junior", stack: ["TypeScript"], etapa: "pergunta", respostas: [], categoria: FRONT[0],
   };
   const pedidoEntrevista = {
-    area: "frontend", nivel: "junior", etapa: "pergunta", respostas: [],
+    area: "frontend", nivel: "junior", stack: ["TypeScript"], etapa: "pergunta", respostas: [],
     tipo: "comportamental", tema: TEMAS_COMPORTAMENTAIS[0],
   };
 
@@ -145,5 +145,22 @@ describe("perguntas geradas pela IA", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).pergunta).toBe("Conte sobre um trabalho em equipe.");
     expect(create).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("stack do candidato no prompt", () => {
+  it.each([
+    ["diagnóstico", diagnostico, {
+      area: "backend", nivel: "junior", stack: ["Java (Spring Boot)"], etapa: "pergunta",
+      respostas: [], categoria: CATEGORIAS.backend[4],
+    }],
+    ["entrevista", entrevistas, {
+      area: "mobile", nivel: "junior", stack: ["Flutter (Dart)"], etapa: "pergunta",
+      respostas: [], tipo: "tecnica", tema: CATEGORIAS.mobile[2],
+    }],
+  ])("%s: pede a pergunta na stack escolhida", async (_, handler, corpo) => {
+    await handler(requisicao(corpo));
+    const params = create.mock.calls[0][0] as Params;
+    expect(params.system).toContain((corpo.stack as string[])[0]);
   });
 });

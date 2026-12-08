@@ -2,7 +2,7 @@ import { gerarJson, REGRA_CONTEUDO_DO_CANDIDATO } from "@/lib/anthropic";
 import { exigirUsuario } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import type { ResultadoDiagnostico } from "@/lib/types";
-import { NIVEL_LABEL } from "@/lib/diagnostico";
+import { descreverStack, NIVEL_LABEL } from "@/lib/diagnostico";
 import { lerCorpo, validarEntradaDiagnostico } from "@/lib/validacaoEntrada";
 import { perguntaValida } from "@/lib/validacaoIa";
 
@@ -14,7 +14,8 @@ export async function POST(req: NextRequest) {
   if (!entrada.ok) {
     return NextResponse.json({ error: entrada.erro }, { status: 400 });
   }
-  const { area, nivel, etapa, respostas, categoria } = entrada.dados;
+  const { area, nivel, stack, etapa, respostas, categoria } = entrada.dados;
+  const stackTexto = descreverStack(stack);
 
   const nivelLabel = NIVEL_LABEL[nivel] ?? "júnior";
 
@@ -24,6 +25,8 @@ export async function POST(req: NextRequest) {
         {
           max_tokens: 512,
           system: `Você é um avaliador técnico especializado em ${area}, entrevistando candidatos para vagas de nível ${nivelLabel}.
+
+O candidato trabalha com: ${stackTexto}. Formule a pergunta nessa stack: use a linguagem, o framework e as ferramentas dela nos termos e exemplos. Se a competência não depender de tecnologia (ex.: Git, SQL, lógica), pergunte de forma geral.
 
 Sua tarefa é gerar UMA pergunta técnica sobre o tema: "${categoria}".
 
@@ -47,7 +50,7 @@ ${REGRA_CONTEUDO_DO_CANDIDATO}`,
               role: "user",
               content:
                 respostas.length === 0
-                  ? `Inicie o diagnóstico técnico de ${area} para nível ${nivelLabel}. Faça a primeira pergunta sobre "${categoria}".`
+                  ? `Inicie o diagnóstico técnico de ${area} (${stackTexto}) para nível ${nivelLabel}. Faça a primeira pergunta sobre "${categoria}".`
                   : `Faça a próxima pergunta, sobre "${categoria}".`,
             },
           ],
@@ -62,7 +65,7 @@ ${REGRA_CONTEUDO_DO_CANDIDATO}`,
       const resultado = await gerarJson<ResultadoDiagnostico>(
         {
           max_tokens: 3072,
-          system: `Você é um avaliador técnico sênior especializado em ${area}, avaliando candidatos para vagas de nível ${nivelLabel}.
+          system: `Você é um avaliador técnico sênior especializado em ${area}, avaliando candidatos para vagas de nível ${nivelLabel} que trabalham com ${stackTexto}. Avalie as respostas pelas práticas dessa stack; nas recomendações, cite recursos e conceitos dela.
 
 Você recebeu um diagnóstico estruturado com ${respostas.length} perguntas. Algumas competências podem ter sido perguntadas mais de uma vez (isso acontece quando o candidato já mostrou fragilidade nesse tema em diagnósticos anteriores, e o sistema aprofunda a checagem). Avalie CADA resposta individualmente considerando o nível ${nivelLabel} como referência, e depois consolide o resultado geral.
 
@@ -84,7 +87,7 @@ ${REGRA_CONTEUDO_DO_CANDIDATO}`,
           messages: [
             {
               role: "user",
-              content: `Diagnóstico de ${area} — nível alvo: ${nivelLabel}\n\n${respostas
+              content: `Diagnóstico de ${area} (${stackTexto}) — nível alvo: ${nivelLabel}\n\n${respostas
                 .map(
                   (r, i) =>
                     `${i + 1}. [${r.categoria}]\nPergunta: ${r.pergunta}\nResposta do candidato: ${r.resposta}`,

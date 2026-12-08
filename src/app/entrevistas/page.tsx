@@ -17,6 +17,7 @@ import { LIMITES } from "@/lib/validacaoEntrada";
 import { juntarTranscricao, lerEmVozAlta, pararLeitura } from "@/lib/voz";
 import { useReconhecimentoVoz, useVozesPortugues } from "@/lib/useReconhecimentoVoz";
 import Sidebar from "@/components/Sidebar";
+import StackSelect from "@/components/StackSelect";
 import {
   Mic,
   Square,
@@ -51,10 +52,10 @@ async function postEntrevista(body: object) {
 }
 
 const AREAS: { id: AreaDiagnostico; label: string; icon: typeof Palette; desc: string }[] = [
-  { id: "frontend", label: "Frontend", icon: Palette, desc: "HTML, CSS, JavaScript, React" },
-  { id: "backend", label: "Backend", icon: Settings, desc: "Node.js, APIs, Banco de dados" },
+  { id: "frontend", label: "Frontend", icon: Palette, desc: "Interfaces web: React, Vue, Angular..." },
+  { id: "backend", label: "Backend", icon: Settings, desc: "APIs e servidores: Java, Python, Node, C#, Go..." },
   { id: "fullstack", label: "Full Stack", icon: Rocket, desc: "Frontend + Backend" },
-  { id: "mobile", label: "Mobile", icon: Smartphone, desc: "React Native, Flutter" },
+  { id: "mobile", label: "Mobile", icon: Smartphone, desc: "Apps Android e iOS: Flutter, React Native, nativo..." },
   { id: "dados", label: "Dados", icon: Database, desc: "SQL, Python, BI e pipelines" },
 ];
 
@@ -88,7 +89,9 @@ interface HistoricoEntrevista {
   id: string;
   created_at?: string;
   messages: RespostaEntrevista[];
-  feedback: (FeedbackEntrevista & { area?: string; nivel_alvo?: string }) | null;
+  feedback:
+    | (FeedbackEntrevista & { area?: string; nivel_alvo?: string; stack?: string[] })
+    | null;
 }
 
 function formatarData(iso?: string) {
@@ -106,6 +109,7 @@ export default function EntrevistasPage() {
   );
   const [areaSelecionada, setAreaSelecionada] = useState<AreaDiagnostico | "">("");
   const [nivelSelecionado, setNivelSelecionado] = useState<NivelAlvo | "">("");
+  const [stack, setStack] = useState<string[]>([]);
   const [plano, setPlano] = useState<EtapaPlanoEntrevista[]>([]);
   const [respostas, setRespostas] = useState<RespostaEntrevista[]>([]);
   const [perguntaAtual, setPerguntaAtual] = useState("");
@@ -253,6 +257,7 @@ export default function EntrevistasPage() {
       const data = await postEntrevista({
         area: areaSelecionada,
         nivel: nivelSelecionado,
+        stack,
         etapa: "pergunta",
         respostas: [],
         tema: novoPlano[0].tema,
@@ -302,6 +307,7 @@ export default function EntrevistasPage() {
       data = await postEntrevista({
         area: areaSelecionada,
         nivel: nivelSelecionado,
+        stack,
         etapa: "pergunta",
         respostas: respostasParaEnvio,
         tema: proximoSlot?.tema,
@@ -364,6 +370,7 @@ export default function EntrevistasPage() {
     const data = await postEntrevista({
       area: areaSelecionada,
       nivel: nivelSelecionado,
+      stack,
       etapa: "feedback",
       respostas: respostasFinais,
     });
@@ -379,7 +386,12 @@ export default function EntrevistasPage() {
         type: "mista",
         language: "PT",
         messages: respostasFinais,
-        feedback: { ...data.feedback, area: areaSelecionada, nivel_alvo: nivelSelecionado },
+        feedback: {
+          ...data.feedback,
+          area: areaSelecionada,
+          nivel_alvo: nivelSelecionado,
+          stack,
+        },
       });
 
       carregarHistorico(user.id);
@@ -409,6 +421,7 @@ export default function EntrevistasPage() {
     setFeedback(item.feedback);
     setAreaSelecionada((item.feedback.area as AreaDiagnostico) || "");
     setNivelSelecionado((item.feedback.nivel_alvo as NivelAlvo) || "");
+    setStack(Array.isArray(item.feedback.stack) ? item.feedback.stack : []);
     setEtapa("feedback");
   }
 
@@ -462,7 +475,10 @@ export default function EntrevistasPage() {
                   {AREAS.map((area) => (
                     <button
                       key={area.id}
-                      onClick={() => setAreaSelecionada(area.id)}
+                      onClick={() => {
+                        if (area.id !== areaSelecionada) setStack([]);
+                        setAreaSelecionada(area.id);
+                      }}
                       className={`p-4 rounded-xl border text-left transition sm:last:odd:col-span-2 ${
                         areaSelecionada === area.id
                           ? "border-brass bg-brass-wash"
@@ -478,6 +494,18 @@ export default function EntrevistasPage() {
                   ))}
                 </div>
               </div>
+
+              {areaSelecionada && (
+                <div>
+                  <h3 className="text-sm font-semibold text-ink mb-1">
+                    Tecnologias que você usa
+                  </h3>
+                  <p className="text-ink-faint text-xs mb-3">
+                    As perguntas técnicas serão feitas nessa stack.
+                  </p>
+                  <StackSelect area={areaSelecionada} value={stack} onChange={setStack} />
+                </div>
+              )}
 
               <div>
                 <h3 className="text-sm font-semibold text-ink mb-3">
@@ -579,7 +607,13 @@ export default function EntrevistasPage() {
 
               <button
                 onClick={iniciarEntrevista}
-                disabled={!areaSelecionada || !nivelSelecionado || loading || !voz.suportado}
+                disabled={
+                  !areaSelecionada ||
+                  !nivelSelecionado ||
+                  stack.length === 0 ||
+                  loading ||
+                  !voz.suportado
+                }
                 className="w-full bg-brass hover:bg-brass-strong disabled:opacity-50 text-background font-semibold py-4 rounded-xl transition flex items-center justify-center gap-2"
               >
                 {loading ? "Iniciando entrevista..." : "Iniciar Entrevista"}
@@ -638,6 +672,9 @@ export default function EntrevistasPage() {
                 <h2 className="font-bold text-ink flex items-center gap-2">
                   <Mic size={16} className="text-brass" />
                   Entrevista — {areaSelecionada}
+                  <span className="text-ink-faint text-xs font-normal truncate">
+                    {stack.join(", ")}
+                  </span>
                 </h2>
                 <p className="text-ink-faint text-xs mt-0.5">
                   Pergunta {respostas.length + 1} · mínimo{" "}

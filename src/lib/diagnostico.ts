@@ -10,20 +10,25 @@ export const NIVEL_LABEL: Record<NivelAlvo, string> = {
 // Pool de competências por área. É maior que MINIMO_PERGUNTAS de propósito:
 // isso dá espaço pra montarPlanoCategorias priorizar pontos fracos e ainda
 // assim variar o que é perguntado de uma sessão pra outra.
+//
+// As competências são conceitos, não tecnologias: "Framework web: rotas e
+// middlewares" vale para Express, Spring Boot, Django ou ASP.NET. A stack que o
+// candidato escolhe (STACKS) vai junto para a IA, que formula a pergunta nela.
+// Assim o histórico de uma competência continua valendo se ele trocar de stack.
 export const CATEGORIAS: Record<AreaDiagnostico, string[]> = {
   frontend: [
     "HTML semântico e acessibilidade",
-    "Formulários e validação HTML",
+    "Formulários e validação",
     "CSS: box model e layout",
     "Flexbox e Grid",
     "Responsividade e media queries",
-    "Fundamentos de JavaScript",
-    "Funções, closures e contexto (this)",
-    "Assincronismo: callbacks, promises, async/await",
+    "Fundamentos de JavaScript/TypeScript",
+    "Funções, closures e escopo",
+    "Assincronismo: promises e async/await",
     "Manipulação do DOM e eventos",
-    "React: componentes e props",
-    "React: hooks de estado (useState/useEffect)",
-    "React: hooks avançados (useMemo/useCallback/useRef)",
+    "Framework: componentes e props",
+    "Framework: estado local e ciclo de vida",
+    "Framework: reatividade e otimização de renderização",
     "Gerenciamento de estado global",
     "Performance no frontend",
     "Testes de componentes",
@@ -32,8 +37,9 @@ export const CATEGORIAS: Record<AreaDiagnostico, string[]> = {
   backend: [
     "Lógica de programação e estruturas de dados",
     "Complexidade e algoritmos básicos",
-    "Node.js: event loop e módulos",
-    "Express: rotas e middlewares",
+    "Fundamentos da linguagem do backend",
+    "Concorrência e execução assíncrona",
+    "Framework web: rotas e middlewares",
     "Design de APIs REST",
     "Validação e tratamento de erros em APIs",
     "Banco de dados relacional: modelagem",
@@ -43,17 +49,16 @@ export const CATEGORIAS: Record<AreaDiagnostico, string[]> = {
     "Autorização e controle de acesso",
     "Segurança de aplicações",
     "Cache e performance de APIs",
-    "Arquitetura e boas práticas de código",
     "Testes automatizados",
     "Git e fluxo de trabalho colaborativo",
   ],
   fullstack: [
-    "Fundamentos de JavaScript",
-    "Assincronismo: callbacks, promises, async/await",
-    "Frontend: React componentes e props",
-    "Frontend: hooks de estado",
+    "Fundamentos das linguagens da stack",
+    "Assincronismo e concorrência",
+    "Frontend: componentes e props",
+    "Frontend: estado e ciclo de vida",
     "Gerenciamento de estado no frontend",
-    "Backend: Node.js e Express",
+    "Backend: framework web, rotas e middlewares",
     "Design de APIs REST",
     "Banco de dados e modelagem",
     "Autenticação ponta a ponta",
@@ -66,10 +71,10 @@ export const CATEGORIAS: Record<AreaDiagnostico, string[]> = {
     "Git e fluxo de trabalho colaborativo",
   ],
   mobile: [
-    "Fundamentos de JavaScript/TypeScript",
+    "Fundamentos da linguagem do app",
     "Assincronismo e chamadas de API",
-    "React Native: componentes e props",
-    "React Native: hooks e ciclo de vida",
+    "Componentes, widgets e composição de telas",
+    "Ciclo de vida de telas e componentes",
     "Navegação entre telas",
     "Gerenciamento de estado mobile",
     "Consumo de APIs e tratamento de erros",
@@ -87,14 +92,14 @@ export const CATEGORIAS: Record<AreaDiagnostico, string[]> = {
     "SQL: consultas, joins e agregações",
     "SQL avançado: window functions e CTEs",
     "Modelagem de dados e normalização",
-    "Python para dados: Pandas e NumPy",
+    "Manipulação de dados na linguagem de análise",
     "Limpeza e tratamento de dados",
     "Estatística descritiva",
     "Probabilidade e inferência estatística",
     "Visualização de dados e dashboards",
     "ETL e pipelines de dados",
     "Data warehouse e modelagem dimensional",
-    "Ferramentas de BI (Power BI, Looker, Metabase)",
+    "Ferramentas de BI e camada semântica",
     "Fundamentos de machine learning",
     "Avaliação de modelos e métricas",
     "Qualidade e governança de dados",
@@ -102,6 +107,93 @@ export const CATEGORIAS: Record<AreaDiagnostico, string[]> = {
     "Git e fluxo de trabalho colaborativo",
   ],
 };
+
+// Competências que mudaram de nome quando deixaram de citar uma tecnologia.
+// Diagnósticos antigos são lidos com o nome novo, para o histórico continuar
+// priorizando os pontos fracos de quem já usava o LevUp.
+const NOMES_ANTIGOS: Record<string, string> = {
+  "Formulários e validação HTML": "Formulários e validação",
+  "Fundamentos de JavaScript": "Fundamentos de JavaScript/TypeScript",
+  "Funções, closures e contexto (this)": "Funções, closures e escopo",
+  "Assincronismo: callbacks, promises, async/await": "Assincronismo: promises e async/await",
+  "React: componentes e props": "Framework: componentes e props",
+  "React: hooks de estado (useState/useEffect)": "Framework: estado local e ciclo de vida",
+  "React: hooks avançados (useMemo/useCallback/useRef)":
+    "Framework: reatividade e otimização de renderização",
+  "Node.js: event loop e módulos": "Concorrência e execução assíncrona",
+  "Express: rotas e middlewares": "Framework web: rotas e middlewares",
+  "Arquitetura e boas práticas de código": "Arquitetura e boas práticas",
+  "Frontend: React componentes e props": "Frontend: componentes e props",
+  "Frontend: hooks de estado": "Frontend: estado e ciclo de vida",
+  "Backend: Node.js e Express": "Backend: framework web, rotas e middlewares",
+  "React Native: componentes e props": "Componentes, widgets e composição de telas",
+  "React Native: hooks e ciclo de vida": "Ciclo de vida de telas e componentes",
+  "Python para dados: Pandas e NumPy": "Manipulação de dados na linguagem de análise",
+  "Ferramentas de BI (Power BI, Looker, Metabase)": "Ferramentas de BI e camada semântica",
+};
+
+/** Nome atual de uma competência (traduz nomes de versões anteriores). */
+export function nomeAtualCategoria(categoria: string): string {
+  return NOMES_ANTIGOS[categoria] ?? categoria;
+}
+
+/** Tecnologias sugeridas por área; o candidato marca as que usa. */
+export const STACKS: Record<AreaDiagnostico, string[]> = {
+  frontend: ["React", "Vue", "Angular", "Svelte", "Next.js", "TypeScript"],
+  backend: [
+    "Node.js",
+    "Java (Spring Boot)",
+    "Python (Django/FastAPI)",
+    "C# (.NET)",
+    "Go",
+    "PHP (Laravel)",
+    "Ruby (Rails)",
+    "Kotlin",
+  ],
+  fullstack: [
+    "React",
+    "Vue",
+    "Angular",
+    "Next.js",
+    "Node.js",
+    "Java (Spring Boot)",
+    "Python (Django/FastAPI)",
+    "C# (.NET)",
+    "PHP (Laravel)",
+  ],
+  mobile: [
+    "React Native",
+    "Flutter (Dart)",
+    "Kotlin (Android nativo)",
+    "Swift (iOS nativo)",
+    "Ionic",
+  ],
+  dados: ["Python (Pandas)", "SQL", "R", "Spark", "Power BI", "Tableau", "Excel"],
+};
+
+/** O candidato marca de 1 a MAX_STACK tecnologias. */
+export const MAX_STACK = 3;
+export const MAX_TAMANHO_TECNOLOGIA = 30;
+// Tecnologia digitada em "Outra": só um nome curto (letras, números e os
+// sinais usados em nomes de tecnologia), sem espaço para instruções ao modelo.
+const TECNOLOGIA_LIVRE = /^[\p{L}\p{N}][\p{L}\p{N} +#./()-]*$/u;
+
+/** Aceita as tecnologias da lista da área ou um nome curto digitado em "Outra". */
+export function tecnologiaValida(area: AreaDiagnostico, tecnologia: string): boolean {
+  if (STACKS[area].includes(tecnologia)) return true;
+  const t = tecnologia.trim();
+  return (
+    t === tecnologia &&
+    t.length >= 1 &&
+    t.length <= MAX_TAMANHO_TECNOLOGIA &&
+    TECNOLOGIA_LIVRE.test(t)
+  );
+}
+
+/** Texto da stack para os prompts, ex.: "Java (Spring Boot), Go". */
+export function descreverStack(stack: string[]): string {
+  return stack.join(", ");
+}
 
 export const MINIMO_PERGUNTAS = 15;
 
@@ -129,10 +221,11 @@ export function agregarHistoricoCategorias(
 
   for (const resultado of resultadosAnteriores) {
     for (const c of resultado.categorias ?? []) {
-      const atual = somas.get(c.categoria) ?? { soma: 0, n: 0 };
+      const nome = nomeAtualCategoria(c.categoria);
+      const atual = somas.get(nome) ?? { soma: 0, n: 0 };
       atual.soma += c.score;
       atual.n += 1;
-      somas.set(c.categoria, atual);
+      somas.set(nome, atual);
     }
   }
 

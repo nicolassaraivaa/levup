@@ -36,7 +36,7 @@ const METODOS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 // cada uma seguiria adiante e chamaria a IA, a busca de URL ou o PDF.
 const CORPO_VALIDO = {
   area: "frontend",
-  nivel: "junior",
+  nivel: "junior", stack: ["TypeScript"],
   etapa: "pergunta",
   respostas: [],
   categoria: "Flexbox e Grid",

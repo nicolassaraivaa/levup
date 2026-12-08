@@ -1,6 +1,8 @@
 import {
   CATEGORIAS,
+  MAX_STACK,
   NIVEL_LABEL,
+  tecnologiaValida,
   type AreaDiagnostico,
   type NivelAlvo,
 } from "@/lib/diagnostico";
@@ -76,10 +78,29 @@ export async function lerCorpo(req: Request): Promise<unknown> {
   }
 }
 
-function validarAreaENivel(corpo: Objeto): Resultado<{ area: AreaDiagnostico; nivel: NivelAlvo }> {
+/**
+ * Área, nível e stack (as tecnologias que o candidato usa). A stack vai para o
+ * prompt de sistema, por isso só aceita itens da lista da área ou um nome
+ * curto de tecnologia (ver tecnologiaValida).
+ */
+function validarAreaENivel(
+  corpo: Objeto,
+): Resultado<{ area: AreaDiagnostico; nivel: NivelAlvo; stack: string[] }> {
   if (!ehUmDe(corpo.area, AREAS)) return falha("Área inválida.");
   if (!ehUmDe(corpo.nivel, NIVEIS)) return falha("Nível inválido.");
-  return sucesso({ area: corpo.area, nivel: corpo.nivel });
+  const area = corpo.area;
+  const stack = corpo.stack;
+  if (!Array.isArray(stack) || stack.length === 0) {
+    return falha("Escolha pelo menos uma tecnologia que você usa.");
+  }
+  if (stack.length > MAX_STACK) {
+    return falha(`Escolha no máximo ${MAX_STACK} tecnologias.`);
+  }
+  if (!stack.every((t) => typeof t === "string" && tecnologiaValida(area, t))) {
+    return falha("Tecnologia inválida: use um nome curto, só com letras, números e + # . / ( ) -.");
+  }
+  if (new Set(stack).size !== stack.length) return falha("Tecnologia repetida.");
+  return sucesso({ area, nivel: corpo.nivel, stack: stack as string[] });
 }
 
 /** Pergunta (gerada pela IA) e resposta (do usuário) dentro dos limites. */
@@ -104,6 +125,7 @@ function validarTextos(r: Objeto): string | null {
 export interface EntradaDiagnostico {
   area: AreaDiagnostico;
   nivel: NivelAlvo;
+  stack: string[];
   etapa: "pergunta" | "resultado";
   respostas: RespostaDiagnostico[];
   categoria?: string;
@@ -113,7 +135,7 @@ export function validarEntradaDiagnostico(corpo: unknown): Resultado<EntradaDiag
   if (!ehObjeto(corpo)) return falha(MENSAGEM_CORPO_INVALIDO);
   const base = validarAreaENivel(corpo);
   if (!base.ok) return base;
-  const { area, nivel } = base.dados;
+  const { area, nivel, stack } = base.dados;
   const competencias = CATEGORIAS[area];
 
   if (!ehUmDe(corpo.etapa, ["pergunta", "resultado"] as const)) return falha("Etapa inválida.");
@@ -137,9 +159,9 @@ export function validarEntradaDiagnostico(corpo: unknown): Resultado<EntradaDiag
 
   if (etapa === "pergunta") {
     if (!ehUmDe(corpo.categoria, competencias)) return falha("Competência inválida para essa área.");
-    return sucesso({ area, nivel, etapa, respostas, categoria: corpo.categoria });
+    return sucesso({ area, nivel, stack, etapa, respostas, categoria: corpo.categoria });
   }
-  return sucesso({ area, nivel, etapa, respostas });
+  return sucesso({ area, nivel, stack, etapa, respostas });
 }
 
 // ---------------------------------------------------------------------------
@@ -151,6 +173,7 @@ type TipoPergunta = RespostaEntrevista["tipo"];
 export interface EntradaEntrevista {
   area: AreaDiagnostico;
   nivel: NivelAlvo;
+  stack: string[];
   etapa: "pergunta" | "feedback";
   respostas: RespostaEntrevista[];
   tema?: string;
@@ -166,7 +189,7 @@ export function validarEntradaEntrevista(corpo: unknown): Resultado<EntradaEntre
   if (!ehObjeto(corpo)) return falha(MENSAGEM_CORPO_INVALIDO);
   const base = validarAreaENivel(corpo);
   if (!base.ok) return base;
-  const { area, nivel } = base.dados;
+  const { area, nivel, stack } = base.dados;
 
   if (!ehUmDe(corpo.etapa, ["pergunta", "feedback"] as const)) return falha("Etapa inválida.");
   const etapa = corpo.etapa;
@@ -198,17 +221,17 @@ export function validarEntradaEntrevista(corpo: unknown): Resultado<EntradaEntre
     });
   }
 
-  if (etapa === "feedback") return sucesso({ area, nivel, etapa, respostas });
+  if (etapa === "feedback") return sucesso({ area, nivel, stack, etapa, respostas });
 
   // Enquanto não chegou ao máximo, a rota pode precisar gerar a próxima
   // pergunta, então o tipo e o tema dela são obrigatórios.
   const temProxima = respostas.length < LIMITES.respostasEntrevista;
   if (corpo.tipo === undefined && corpo.tema === undefined && !temProxima) {
-    return sucesso({ area, nivel, etapa, respostas });
+    return sucesso({ area, nivel, stack, etapa, respostas });
   }
   if (!ehUmDe(corpo.tipo, ["tecnica", "comportamental"] as const)) return falha("Tipo de pergunta inválido.");
   if (!temaValido(area, corpo.tipo, corpo.tema)) return falha("Tema inválido para essa área.");
-  return sucesso({ area, nivel, etapa, respostas, tipo: corpo.tipo, tema: corpo.tema });
+  return sucesso({ area, nivel, stack, etapa, respostas, tipo: corpo.tipo, tema: corpo.tema });
 }
 
 // ---------------------------------------------------------------------------

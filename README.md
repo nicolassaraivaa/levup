@@ -23,9 +23,11 @@ Todas as features guardam **histórico das últimas 5 execuções** por usuário
 ## Funcionalidades
 
 ### 1. Diagnóstico de Competências (`/diagnostico`)
-Quiz técnico adaptativo com no mínimo **15 perguntas**, calibrado pela área (frontend, backend, full stack, mobile, dados) e nível alvo (estágio, júnior, pleno) escolhidos pelo usuário.
+Quiz técnico adaptativo com no mínimo **15 perguntas**, calibrado pela área (frontend, backend, full stack, mobile, dados), pela **stack** e pelo nível alvo (estágio, júnior, pleno) escolhidos pelo usuário.
 
-- O pool de competências por área vive em `src/lib/diagnostico.ts` (`CATEGORIAS`), com 16 temas cada.
+- **Stack do candidato:** depois da área, o usuário marca de 1 a 3 tecnologias que usa (ex.: Java (Spring Boot), Python (Django/FastAPI), C# (.NET), Go no backend; Flutter, React Native, Kotlin ou Swift no mobile) ou digita outra. As competências são conceitos independentes de tecnologia ("Framework web: rotas e middlewares", "Navegação entre telas"...), e a IA formula cada pergunta na stack escolhida: a mesma competência vira uma pergunta de Spring Boot para um candidato e de FastAPI para outro. A stack vale também para a entrevista e fica salva com o resultado. Por segurança, ela só aceita itens da lista da área ou um nome curto de tecnologia (até 30 caracteres, letras, números e `+ # . / ( ) -`), porque vai para o prompt.
+
+- O pool de competências por área vive em `src/lib/diagnostico.ts` (`CATEGORIAS`), com 16 competências cada, todas independentes de tecnologia; `STACKS` traz as tecnologias sugeridas por área. Diagnósticos antigos, com nomes de competência que citavam uma tecnologia (ex.: "Express: rotas e middlewares"), são lidos com o nome novo, para o histórico continuar valendo.
 - `montarPlanoCategorias()` prioriza as competências com **pior média histórica** do usuário (agregada de diagnósticos anteriores via `agregarHistoricoCategorias()`), e dá uma segunda pergunta de reforço para os pontos mais fracos (média < 45) — ou seja, o sistema aprende com o histórico e foca mais nos gaps recorrentes a cada nova tentativa.
 - Perguntas e avaliação de cada resposta são geradas pela IA (`POST /api/diagnostico`).
 - Resultado salvo na tabela `diagnostics` (o banco guarda os 5 últimos **por área**, que são os usados para priorizar as perguntas).
@@ -205,11 +207,11 @@ Abra [http://localhost:3000](http://localhost:3000).
 
 ### Testes
 
-`npm test` roda 362 testes (Vitest, em 17 arquivos; contagem de 08/12/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
+`npm test` roda 386 testes (Vitest, em 17 arquivos; contagem de 08/12/2026), sem rede e sem chamar a Anthropic ou o Supabase reais (os clientes são simulados):
 
 | Arquivo | O que cobre |
 |---|---|
-| `src/lib/diagnostico.test.ts` | média histórica por competência e plano adaptativo do diagnóstico |
+| `src/lib/diagnostico.test.ts` | média histórica por competência (inclusive nomes antigos), plano adaptativo e validação da stack |
 | `src/lib/entrevista.test.ts` | ordem das perguntas da entrevista e regra de continuar/encerrar |
 | `src/lib/anthropic.test.ts` | `gerarJson()`: sucesso, JSON inválido seguido de sucesso, duas falhas, validação recusando, `max_tokens` |
 | `src/lib/validacaoIa.test.ts` | validação e listas padrão dos JSONs da auditoria e do CV |

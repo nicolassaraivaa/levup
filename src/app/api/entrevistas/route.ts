@@ -1,7 +1,7 @@
 import { gerarJson, REGRA_CONTEUDO_DO_CANDIDATO } from "@/lib/anthropic";
 import { exigirUsuario } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
-import { NIVEL_LABEL } from "@/lib/diagnostico";
+import { descreverStack, NIVEL_LABEL } from "@/lib/diagnostico";
 import { deveContinuarEntrevista } from "@/lib/entrevista";
 import { lerCorpo, validarEntradaEntrevista } from "@/lib/validacaoEntrada";
 import { perguntaValida } from "@/lib/validacaoIa";
@@ -14,7 +14,8 @@ export async function POST(req: NextRequest) {
   if (!entrada.ok) {
     return NextResponse.json({ error: entrada.erro }, { status: 400 });
   }
-  const { area, nivel, etapa, respostas, tema, tipo } = entrada.dados;
+  const { area, nivel, stack, etapa, respostas, tema, tipo } = entrada.dados;
+  const stackTexto = descreverStack(stack);
 
   const nivelLabel = NIVEL_LABEL[nivel] ?? "júnior";
 
@@ -33,7 +34,7 @@ export async function POST(req: NextRequest) {
       }>(
         {
           max_tokens: 512,
-          system: `Você é um entrevistador de tecnologia conduzindo, em português, uma entrevista para uma vaga de ${area} nível ${nivelLabel}. A entrevista mistura perguntas técnicas e comportamentais, como uma entrevista real de verdade — nunca revele que você é uma IA.
+          system: `Você é um entrevistador de tecnologia conduzindo, em português, uma entrevista para uma vaga de ${area} nível ${nivelLabel}, com a stack: ${stackTexto}. A entrevista mistura perguntas técnicas e comportamentais, como uma entrevista real de verdade — nunca revele que você é uma IA.
 
 ${
   anterior
@@ -50,7 +51,7 @@ ${
 Regras da próxima pergunta:
 - Escreva em português, como um entrevistador real falaria.
 - Uma pergunta só, direta, sem numeração.
-- Se o tipo for "tecnica", foque em um conceito prático relacionado a "${tema}".
+- Se o tipo for "tecnica", foque em um conceito prático relacionado a "${tema}", formulado na stack do candidato (${stackTexto}): use a linguagem, o framework e as ferramentas dela.
 - Se o tipo for "comportamental", peça uma experiência ou situação real relacionada a "${tema}" (formato de pergunta comportamental de entrevista, tipo "Conte sobre uma vez em que...").
 - Calibre a profundidade/dificuldade para o nível ${nivelLabel}.
 - Pode conectar naturalmente com a resposta anterior, como um entrevistador faria, mas não é obrigatório.`
@@ -97,7 +98,7 @@ ${REGRA_CONTEUDO_DO_CANDIDATO}`,
       const feedback = await gerarJson<{ score: number }>(
         {
           max_tokens: 2048,
-          system: `Você é um especialista em recrutamento e desenvolvimento de carreira para desenvolvedores de ${area}, nível ${nivelLabel}.
+          system: `Você é um especialista em recrutamento e desenvolvimento de carreira para desenvolvedores de ${area}, nível ${nivelLabel}, que trabalham com ${stackTexto}.
 
 Analise a entrevista completa (perguntas técnicas e comportamentais, com as respostas do candidato e a nota que cada uma já recebeu) e gere um feedback consolidado, em português.
 
@@ -115,7 +116,7 @@ ${REGRA_CONTEUDO_DO_CANDIDATO}`,
           messages: [
             {
               role: "user",
-              content: `Entrevista de ${area}, nível alvo ${nivelLabel}:\n\n${respostas
+              content: `Entrevista de ${area} (${stackTexto}), nível alvo ${nivelLabel}:\n\n${respostas
                 .map(
                   (r, i) =>
                     `${i + 1}. [${r.tipo} — ${r.tema}] (nota: ${r.score ?? "N/A"})\nQ: ${r.pergunta}\nA: ${r.resposta}`,
