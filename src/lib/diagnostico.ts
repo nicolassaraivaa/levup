@@ -38,7 +38,8 @@ export function profissionalDaArea(area: AreaDiagnostico): string {
 export function orientacaoDaArea(area: AreaDiagnostico): string {
   if (area !== "ciberseguranca") return "";
   return `Orientação da área de Cibersegurança:
-- A "stack" do candidato pode ter a frente em que ele atua (ex.: SOC / Blue Team, Pentest / Red Team, AppSec / DevSecOps, Cloud Security, GRC e Compliance) e as ferramentas que usa. Aborde cada tema pelo ângulo dessa frente: para SOC, detecção, triagem de alertas e resposta; para Pentest, metodologia, evidências e relatório; para AppSec, código seguro e correção; para GRC, risco, controles e normas.
+- A "stack" do candidato são as áreas de cibersegurança em que ele atua. Aborde cada tema pelo ângulo dessas áreas e traga as ferramentas típicas de cada uma quando fizer sentido (ex.: SIEM como Splunk ou Microsoft Sentinel no SOC; Wireshark e Nmap em Network Security e Pentest; Burp Suite em Pentest e AppSec; CyberArk em PAM; Microsoft Purview em DLP; CrowdStrike ou Microsoft Defender em Endpoint).
+- Ângulo de cada área: SOC, detecção, triagem de alertas e resposta; Pentest, metodologia, evidências e relatório; AppSec, código seguro e correção; Cloud Security, configuração, identidades e logs na nuvem; Network Security, segmentação, firewalls, IDS/IPS e VPN; IAM, ciclo de vida de identidades, SSO, MFA e revisão de acessos; PAM, contas privilegiadas, cofre de senhas e sessões; Data Security / DLP, classificação, políticas de DLP e prevenção de vazamento; Endpoint Security, EDR, hardening e resposta no host; Segurança de IA, prompt injection, vazamento de dados em LLMs e governança de IA; Threat Intelligence, IOCs, TTPs e uso de inteligência na defesa; GRC, risco, controles, auditoria e normas.
 - Prefira cenários do dia a dia: um alerta no SIEM, um trecho de log, uma requisição HTTP suspeita, uma configuração insegura, um achado de pentest para priorizar.
 - Exercícios de código são sempre defensivos ou de análise: ler logs e detectar um padrão (ex.: força bruta), corrigir código vulnerável, validar entrada, calcular e comparar hashes, automatizar uma verificação. Nunca peça exploit funcional, malware, evasão de defesas nem ataque a sistemas reais.
 - Use os nomes oficiais: MITRE ATT&CK, OWASP Top 10, NIST CSF, ISO/IEC 27001, LGPD, CVE e CVSS.`;
@@ -168,6 +169,11 @@ export const CATEGORIAS: Record<AreaDiagnostico, string[]> = {
     "Scripting para automação de segurança",
     "Frameworks e normas: MITRE ATT&CK, NIST CSF, ISO 27001 e LGPD",
     "Engenharia social, phishing e conscientização",
+    "Acesso privilegiado: cofre de senhas, sessões e acesso just-in-time",
+    "Proteção de dados: classificação, DLP e criptografia em repouso",
+    "Segurança de endpoints: EDR, antimalware e controle de aplicações",
+    "Inteligência de ameaças: IOCs, TTPs e fontes de inteligência",
+    "Segurança de IA: prompt injection, vazamento de dados e uso seguro de LLMs",
   ],
 };
 
@@ -232,22 +238,92 @@ export const STACKS: Record<AreaDiagnostico, string[]> = {
     "Ionic",
   ],
   dados: ["Python (Pandas)", "SQL", "R", "Spark", "Power BI", "Tableau", "Excel"],
-  // Frentes de atuação primeiro, depois as ferramentas mais pedidas em vaga.
+  // Em Cibersegurança, a "stack" são as áreas de atuação. As ferramentas
+  // (SIEM, Wireshark, Burp...) vêm junto de cada área nas perguntas.
   ciberseguranca: [
     "SOC / Blue Team",
     "Pentest / Red Team",
     "AppSec / DevSecOps",
     "Cloud Security",
+    "Network Security",
+    "IAM (Identidade e Acesso)",
+    "PAM (Acesso Privilegiado)",
+    "Data Security / DLP",
+    "Endpoint Security (EDR)",
+    "Segurança de IA",
+    "Threat Intelligence",
     "GRC e Compliance",
-    "Linux",
-    "Python",
-    "Splunk",
-    "Wazuh",
-    "Burp Suite",
-    "Wireshark",
-    "Nmap",
   ],
 };
+
+const C = {
+  fundamentos: "Fundamentos: tríade CIA, ameaças, vulnerabilidades e risco",
+  redes: "Redes: TCP/IP, portas, protocolos e firewalls",
+  linux: "Linux: permissões, processos, serviços e logs",
+  windows: "Windows e Active Directory",
+  cripto: "Criptografia: hashing, cifras simétricas e assimétricas, TLS",
+  iam: "Identidade e acesso: autenticação, MFA e privilégio mínimo",
+  owasp: "Segurança de aplicações web: OWASP Top 10",
+  logs: "Análise de logs e detecção de ameaças",
+  siem: "SIEM: alertas, correlação e regras de detecção",
+  incidentes: "Resposta a incidentes e forense básica",
+  pentest: "Testes de invasão: metodologia, reconhecimento e relatório",
+  vulns: "Gestão de vulnerabilidades: CVE, CVSS, priorização e patches",
+  hardening: "Hardening de sistemas e serviços",
+  nuvem: "Segurança em nuvem e modelo de responsabilidade compartilhada",
+  scripting: "Scripting para automação de segurança",
+  normas: "Frameworks e normas: MITRE ATT&CK, NIST CSF, ISO 27001 e LGPD",
+  engSocial: "Engenharia social, phishing e conscientização",
+  pam: "Acesso privilegiado: cofre de senhas, sessões e acesso just-in-time",
+  dados: "Proteção de dados: classificação, DLP e criptografia em repouso",
+  endpoint: "Segurança de endpoints: EDR, antimalware e controle de aplicações",
+  intel: "Inteligência de ameaças: IOCs, TTPs e fontes de inteligência",
+  ia: "Segurança de IA: prompt injection, vazamento de dados e uso seguro de LLMs",
+} as const;
+
+/**
+ * Competências de cada área de Cibersegurança, da mais para a menos central.
+ * As áreas escolhidas pelo candidato vão para o começo do plano do
+ * diagnóstico e da entrevista; o resto do pool completa as perguntas.
+ */
+export const COMPETENCIAS_POR_AREA_CYBER: Record<string, string[]> = {
+  "SOC / Blue Team": [C.logs, C.siem, C.incidentes, C.intel, C.endpoint, C.redes, C.windows],
+  "Pentest / Red Team": [C.pentest, C.owasp, C.redes, C.vulns, C.linux, C.windows, C.engSocial],
+  "AppSec / DevSecOps": [C.owasp, C.vulns, C.cripto, C.iam, C.scripting, C.ia],
+  "Cloud Security": [C.nuvem, C.iam, C.hardening, C.dados, C.cripto, C.logs],
+  "Network Security": [C.redes, C.hardening, C.siem, C.logs, C.cripto],
+  "IAM (Identidade e Acesso)": [C.iam, C.pam, C.windows, C.nuvem, C.cripto],
+  "PAM (Acesso Privilegiado)": [C.pam, C.iam, C.windows, C.linux, C.logs],
+  "Data Security / DLP": [C.dados, C.cripto, C.normas, C.iam, C.nuvem],
+  "Endpoint Security (EDR)": [C.endpoint, C.windows, C.linux, C.hardening, C.incidentes, C.logs],
+  "Segurança de IA": [C.ia, C.owasp, C.dados, C.iam, C.normas],
+  "Threat Intelligence": [C.intel, C.logs, C.siem, C.incidentes, C.normas],
+  "GRC e Compliance": [C.normas, C.fundamentos, C.vulns, C.dados, C.engSocial],
+};
+
+/**
+ * Competências ligadas à stack escolhida, na ordem de prioridade: alterna
+ * entre as áreas escolhidas (a mais central de cada uma primeiro), para
+ * nenhuma delas ficar de fora quando o candidato escolhe mais de uma.
+ */
+export function competenciasPrioritarias(area: AreaDiagnostico, stack: string[]): string[] {
+  if (area !== "ciberseguranca") return [];
+  const listas = stack.map((s) => COMPETENCIAS_POR_AREA_CYBER[s] ?? []);
+  const resultado: string[] = [];
+  const maior = Math.max(0, ...listas.map((l) => l.length));
+  for (let i = 0; i < maior; i++) {
+    for (const lista of listas) {
+      if (lista[i] && !resultado.includes(lista[i])) resultado.push(lista[i]);
+    }
+  }
+  return resultado;
+}
+
+/** Pool da área com as competências prioritárias da stack primeiro. */
+export function ordenarPorPrioridade(area: AreaDiagnostico, stack: string[] = []): string[] {
+  const prioritarias = competenciasPrioritarias(area, stack);
+  return [...prioritarias, ...CATEGORIAS[area].filter((c) => !prioritarias.includes(c))];
+}
 
 /** Textos da escolha de stack, que em Cibersegurança inclui a frente de atuação. */
 export const TEXTOS_STACK: Record<"padrao" | "ciberseguranca", {
@@ -263,10 +339,10 @@ export const TEXTOS_STACK: Record<"padrao" | "ciberseguranca", {
     item: "tecnologias",
   },
   ciberseguranca: {
-    titulo: "Sua frente de atuação e ferramentas",
-    ajuda: "As perguntas seguem a frente escolhida (SOC, pentest, AppSec...) e as ferramentas que você usa.",
-    placeholder: "Outra (ex.: Microsoft Sentinel, CrowdStrike)",
-    item: "frentes ou ferramentas",
+    titulo: "Suas áreas de atuação em cyber",
+    ajuda: "As perguntas focam nas áreas escolhidas, com as ferramentas de cada uma (SIEM no SOC, Burp no pentest...).",
+    placeholder: "Outra área (ex.: OT Security, Email Security)",
+    item: "áreas",
   },
 };
 
@@ -334,6 +410,7 @@ const COMPETENCIAS_CONCEITUAIS = new Set([
   "Segurança em nuvem e modelo de responsabilidade compartilhada",
   "Frameworks e normas: MITRE ATT&CK, NIST CSF, ISO 27001 e LGPD",
   "Engenharia social, phishing e conscientização",
+  "Acesso privilegiado: cofre de senhas, sessões e acesso just-in-time",
 ]);
 
 export function competenciaPedeCodigo(categoria: string): boolean {
@@ -432,8 +509,10 @@ export function agregarHistoricoCategorias(
 export function montarPlanoCategorias(
   area: AreaDiagnostico,
   historico: HistoricoCategoria[],
+  stack: string[] = [],
 ): string[] {
-  const pool = CATEGORIAS[area];
+  // Sort estável: com a mesma média, as competências da stack vêm antes.
+  const pool = ordenarPorPrioridade(area, stack);
   const mediaPorCategoria = new Map(
     historico.map((h) => [h.categoria, h.mediaScore]),
   );

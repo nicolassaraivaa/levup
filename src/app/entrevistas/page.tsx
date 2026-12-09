@@ -251,7 +251,7 @@ export default function EntrevistasPage() {
     if (!areaSelecionada || !voz.suportado) return;
     setLoading(true);
     setErro("");
-    const novoPlano = montarPlanoEntrevista(areaSelecionada);
+    const novoPlano = montarPlanoEntrevista(areaSelecionada, stack);
     setPlano(novoPlano);
     setEtapa("entrevista");
 

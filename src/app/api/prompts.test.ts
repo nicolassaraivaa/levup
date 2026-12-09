@@ -276,7 +276,7 @@ describe("área de Cibersegurança nos prompts", () => {
 
   it.each([
     ["diagnóstico", diagnostico, {
-      area: "ciberseguranca", nivel: "junior", stack: ["SOC / Blue Team", "Splunk"], etapa: "pergunta",
+      area: "ciberseguranca", nivel: "junior", stack: ["SOC / Blue Team", "Data Security / DLP"], etapa: "pergunta",
       respostas: [], categoria: cyber[7],
     }],
     ["entrevista", entrevistas, {
@@ -300,7 +300,7 @@ describe("área de Cibersegurança nos prompts", () => {
     })));
 
     const res = await diagnostico(requisicao({
-      area: "ciberseguranca", nivel: "junior", stack: ["Linux"], etapa: "pergunta",
+      area: "ciberseguranca", nivel: "junior", stack: ["Endpoint Security (EDR)"], etapa: "pergunta",
       respostas: [], categoria: cyber[7], tipo: "completar",
     }));
 

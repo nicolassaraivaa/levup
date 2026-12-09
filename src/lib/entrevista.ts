@@ -1,4 +1,4 @@
-import { CATEGORIAS, type AreaDiagnostico } from "@/lib/diagnostico";
+import { ordenarPorPrioridade, type AreaDiagnostico } from "@/lib/diagnostico";
 import type { RespostaEntrevista } from "@/lib/types";
 
 export const MINIMO_PERGUNTAS_ENTREVISTA = 7;
@@ -32,8 +32,12 @@ export interface EtapaPlanoEntrevista {
  * no meio. A sessão só consome além de MINIMO_PERGUNTAS_ENTREVISTA slots se
  * `deveContinuar` indicar que o candidato está com dificuldade.
  */
-export function montarPlanoEntrevista(area: AreaDiagnostico): EtapaPlanoEntrevista[] {
-  const temasTecnicos = CATEGORIAS[area];
+export function montarPlanoEntrevista(
+  area: AreaDiagnostico,
+  stack: string[] = [],
+): EtapaPlanoEntrevista[] {
+  // Em Cibersegurança, os temas das áreas escolhidas vêm primeiro.
+  const temasTecnicos = ordenarPorPrioridade(area, stack);
   let iTec = 0;
   let iComp = 0;
 

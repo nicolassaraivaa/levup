@@ -212,6 +212,7 @@ export default function DiagnosticoPage() {
       const plano = montarPlanoCategorias(
         areaSelecionada,
         agregarHistoricoCategorias(historico),
+        stack,
       );
       setPlanoCategorias(plano);
       const tipos = tiposDoPlano(plano);

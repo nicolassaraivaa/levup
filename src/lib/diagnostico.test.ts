@@ -9,6 +9,7 @@ import {
   tecnologiaValida,
   tiposDoPlano,
   competenciaPedeCodigo,
+  COMPETENCIAS_POR_AREA_CYBER,
   LINGUAGENS_CODIGO,
   NOME_AREA,
   nomeArea,
@@ -16,6 +17,7 @@ import {
   profissionalDaArea,
   textosStack,
 } from "@/lib/diagnostico";
+import { montarPlanoEntrevista } from "@/lib/entrevista";
 
 describe("agregarHistoricoCategorias", () => {
   it("calcula a média de cada competência entre diagnósticos", () => {
@@ -167,12 +169,51 @@ describe("área de Cibersegurança", () => {
     expect(montarPlanoCategorias(area, [])).toHaveLength(MINIMO_PERGUNTAS);
   });
 
-  it("as frentes de atuação e as ferramentas sugeridas são válidas", () => {
-    for (const item of ["SOC / Blue Team", "Pentest / Red Team", "AppSec / DevSecOps", "Splunk"]) {
+  it("sugere áreas de atuação de cyber, não ferramentas", () => {
+    for (const item of ["SOC / Blue Team", "Network Security", "IAM (Identidade e Acesso)", "PAM (Acesso Privilegiado)", "Data Security / DLP", "Endpoint Security (EDR)", "Segurança de IA"]) {
       expect(STACKS[area]).toContain(item);
       expect(tecnologiaValida(area, item)).toBe(true);
     }
-    expect(tecnologiaValida(area, "Microsoft Sentinel")).toBe(true);
+    for (const ferramenta of ["Splunk", "Wireshark", "Nmap", "Burp Suite"]) {
+      expect(STACKS[area]).not.toContain(ferramenta);
+    }
+    expect(tecnologiaValida(area, "OT Security")).toBe(true);
+  });
+
+  it("toda área sugerida tem competências mapeadas, e todas existem no pool", () => {
+    for (const item of STACKS[area]) {
+      const lista = COMPETENCIAS_POR_AREA_CYBER[item];
+      expect(lista?.length, item).toBeGreaterThan(0);
+      for (const c of lista) expect(CATEGORIAS[area], c).toContain(c);
+    }
+  });
+
+  it("as competências das áreas escolhidas vêm primeiro, alternando entre elas", () => {
+    const plano = montarPlanoCategorias(area, [], ["Data Security / DLP", "Segurança de IA"]);
+    expect(plano.slice(0, 2)).toEqual([
+      "Proteção de dados: classificação, DLP e criptografia em repouso",
+      "Segurança de IA: prompt injection, vazamento de dados e uso seguro de LLMs",
+    ]);
+    expect(plano).toHaveLength(MINIMO_PERGUNTAS);
+    expect(new Set(plano).size).toBe(MINIMO_PERGUNTAS);
+    // Ponto fraco do histórico continua na frente da área escolhida.
+    const comHistorico = montarPlanoCategorias(
+      area,
+      [{ categoria: "Windows e Active Directory", mediaScore: 20 }],
+      ["Segurança de IA"],
+    );
+    expect(comHistorico[0]).toBe("Windows e Active Directory");
+    expect(comHistorico[1]).toMatch(/^Segurança de IA/);
+  });
+
+  it("a entrevista também começa pelos temas das áreas escolhidas", () => {
+    const tecnicas = montarPlanoEntrevista(area, ["Network Security"]).filter((e) => e.tipo === "tecnica");
+    expect(tecnicas[0].tema).toBe("Redes: TCP/IP, portas, protocolos e firewalls");
+    expect(tecnicas[1].tema).toBe("Hardening de sistemas e serviços");
+  });
+
+  it("fora de cyber, a stack não muda a ordem do pool", () => {
+    expect(montarPlanoCategorias("backend", [], ["Go"])).toEqual(montarPlanoCategorias("backend", []));
   });
 
   it("perguntas de código só em competências práticas", () => {
@@ -200,7 +241,7 @@ describe("área de Cibersegurança", () => {
     expect(profissionalDaArea("backend")).toBe("desenvolvedores de Backend");
     expect(orientacaoDaArea(area)).toMatch(/Nunca peça exploit funcional, malware/);
     expect(orientacaoDaArea("frontend")).toBe("");
-    expect(textosStack(area).titulo).toMatch(/frente de atuação/);
+    expect(textosStack(area).titulo).toMatch(/áreas de atuação/);
     expect(textosStack("dados").titulo).toBe("Tecnologias que você usa");
   });
 });
