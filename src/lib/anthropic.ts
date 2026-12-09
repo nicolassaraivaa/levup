@@ -66,7 +66,8 @@ export async function gerarJson<T>(
       }
       const valor = JSON.parse(text.replace(/```json|```/g, "").trim()) as T;
       if (valor && typeof valor === "object" && validar(valor)) return valor;
-      ultimoErro = new Error("Resposta da IA sem os campos esperados.");
+      // Um trecho da resposta recusada ajuda a descobrir qual regra falhou.
+      ultimoErro = new Error(`Resposta da IA sem os campos esperados: ${text.slice(0, 300)}`);
     } catch (erro) {
       ultimoErro = erro;
     }

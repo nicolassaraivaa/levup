@@ -12,6 +12,7 @@ import {
   MAX_CODIGO_INICIAL,
   NIVEL_LABEL,
   NOME_AREA,
+  normalizarLinguagem,
   orientacaoDaArea,
 } from "@/lib/diagnostico";
 import { lerCorpo, validarEntradaDiagnostico } from "@/lib/validacaoEntrada";
@@ -77,61 +78,84 @@ export async function POST(req: NextRequest) {
 
   try {
     if (etapa === "pergunta") {
-      const ehCodigo = tipo === "codigo" || tipo === "completar";
-      const gerada = await gerarJson<PerguntaGerada>(
-        {
-          max_tokens: ehCodigo ? 1500 : 512,
-          system: `Você é um avaliador técnico especializado em ${nomeArea}, entrevistando candidatos para vagas de nível ${nivelLabel}.
-${blocoOrientacao}
-O candidato trabalha com: ${stackTexto}. Formule a pergunta nessa stack: use a linguagem, o framework e as ferramentas dela nos termos e exemplos. Se a competência não depender de tecnologia (ex.: Git, SQL, lógica), pergunte de forma geral.
+      const gerarPergunta = (tipoPedido: TipoPerguntaDiagnostico) => {
+        const ehCodigo = tipoPedido === "codigo" || tipoPedido === "completar";
+        return gerarJson<PerguntaGerada>(
+          {
+            max_tokens: ehCodigo ? 1500 : 512,
+            system: `Você é um avaliador técnico especializado em ${nomeArea}, entrevistando candidatos para vagas de nível ${nivelLabel}.
+  ${blocoOrientacao}
+  O candidato trabalha com: ${stackTexto}. Formule a pergunta nessa stack: use a linguagem, o framework e as ferramentas dela nos termos e exemplos. Se a competência não depender de tecnologia (ex.: Git, SQL, lógica), pergunte de forma geral.
 
-Sua tarefa é gerar UMA ${ehCodigo ? "questão prática de código" : "pergunta técnica"} sobre o tema: "${categoria}".
+  Sua tarefa é gerar UMA ${ehCodigo ? "questão prática de código" : "pergunta técnica"} sobre o tema: "${categoria}".
 
-Regras:
-- Calibre a dificuldade para o nível ${nivelLabel}: nem trivial demais, nem avançada demais para esse nível.
-- Foque em situações práticas do dia a dia de quem trabalha com "${categoria}".
-- Se esse tema já apareceu antes nesta sessão (veja o histórico), faça uma pergunta mais profunda ou um ângulo diferente do mesmo tema, nunca repita a mesma pergunta.
-- Seja direto e claro, uma única pergunta, sem explicações, sem numeração, sem mencionar o nome do tema.
-${ehCodigo ? `\n${instrucoesCodigo(tipo)}\n` : ""}
-Responda APENAS em JSON válido, sem markdown: ${
-            ehCodigo
-              ? `{ "pergunta": "o enunciado", "linguagem": "a linguagem", "codigo_inicial": "o código" }`
-              : `{ "pergunta": "a pergunta" }`
-          }
+  Regras:
+  - Calibre a dificuldade para o nível ${nivelLabel}: nem trivial demais, nem avançada demais para esse nível.
+  - Foque em situações práticas do dia a dia de quem trabalha com "${categoria}".
+  - Se esse tema já apareceu antes nesta sessão (veja o histórico), faça uma pergunta mais profunda ou um ângulo diferente do mesmo tema, nunca repita a mesma pergunta.
+  - Seja direto e claro, uma única pergunta, sem explicações, sem numeração, sem mencionar o nome do tema.
+  ${ehCodigo ? `\n${instrucoesCodigo(tipoPedido)}\n` : "- A pergunta tem no máximo 600 caracteres. Se precisar de um cenário (um alerta, um trecho de log), resuma-o em uma ou duas frases.\n"}
+  Responda APENAS em JSON válido, sem markdown: ${
+              ehCodigo
+                ? `{ "pergunta": "o enunciado", "linguagem": "a linguagem", "codigo_inicial": "o código" }`
+                : `{ "pergunta": "a pergunta" }`
+            }
 
-${REGRA_CONTEUDO_DO_CANDIDATO}`,
-          messages: [
-            ...respostas
-              .map((r) => [
-                { role: "assistant" as const, content: perguntaNoHistorico(r) },
-                { role: "user" as const, content: respostaNoHistorico(r) },
-              ])
-              .flat(),
-            {
-              role: "user",
-              content:
-                respostas.length === 0
-                  ? `Inicie o diagnóstico técnico de ${nomeArea} (${stackTexto}) para nível ${nivelLabel}. Faça a primeira pergunta sobre "${categoria}".`
-                  : `Faça a próxima pergunta, sobre "${categoria}".`,
-            },
-          ],
-        },
-        "Pergunta do diagnóstico",
-        (d) =>
-          perguntaValida(d.pergunta) &&
-          (!ehCodigo ||
-            ((LINGUAGENS_CODIGO as readonly string[]).includes(d.linguagem ?? "") &&
+  ${REGRA_CONTEUDO_DO_CANDIDATO}`,
+            messages: [
+              ...respostas
+                .map((r) => [
+                  { role: "assistant" as const, content: perguntaNoHistorico(r) },
+                  { role: "user" as const, content: respostaNoHistorico(r) },
+                ])
+                .flat(),
+              {
+                role: "user",
+                content:
+                  respostas.length === 0
+                    ? `Inicie o diagnóstico técnico de ${nomeArea} (${stackTexto}) para nível ${nivelLabel}. Faça a primeira pergunta sobre "${categoria}".`
+                    : `Faça a próxima pergunta, sobre "${categoria}".`,
+              },
+            ],
+          },
+          "Pergunta do diagnóstico",
+          (d) => {
+            if (!perguntaValida(d.pergunta)) return false;
+            if (!ehCodigo) return true;
+            // Aceita apelidos ("sh", "py", "c#"...) com o nome da lista.
+            d.linguagem = normalizarLinguagem(d.linguagem);
+            return (
+              (LINGUAGENS_CODIGO as readonly string[]).includes(d.linguagem ?? "") &&
               typeof d.codigo_inicial === "string" &&
               d.codigo_inicial.length <= MAX_CODIGO_INICIAL &&
-              (tipo !== "completar" || /TODO/.test(d.codigo_inicial)))),
-      );
-      if (!ehCodigo) {
+              (tipoPedido !== "completar" || /TODO/.test(d.codigo_inicial))
+            );
+          },
+        );
+      };
+
+      // Se a questão de código não sair no formato certo nem na segunda
+      // tentativa, troca por uma pergunta teórica da mesma competência: o
+      // diagnóstico continua em vez de parar com erro no meio.
+      const tipoPedido = tipo ?? "teorica";
+      let tipoFinal = tipoPedido;
+      let gerada: PerguntaGerada;
+      try {
+        gerada = await gerarPergunta(tipoPedido);
+      } catch (erro) {
+        if (tipoPedido === "teorica") throw erro;
+        console.error(`Questão de código sobre "${categoria}" falhou; gerando pergunta teórica.`, erro);
+        tipoFinal = "teorica";
+        gerada = await gerarPergunta("teorica");
+      }
+
+      if (tipoFinal === "teorica") {
         return NextResponse.json({ pergunta: gerada.pergunta.trim(), categoria, tipo: "teorica" });
       }
       return NextResponse.json({
         pergunta: gerada.pergunta.trim(),
         categoria,
-        tipo,
+        tipo: tipoFinal,
         linguagem: gerada.linguagem,
         codigo_inicial: gerada.codigo_inicial,
       });

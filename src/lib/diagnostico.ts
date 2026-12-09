@@ -457,6 +457,23 @@ export const LINGUAGENS_CODIGO = [
 ] as const;
 export type LinguagemCodigo = (typeof LINGUAGENS_CODIGO)[number];
 
+const APELIDOS_LINGUAGEM: Record<string, LinguagemCodigo> = {
+  sh: "bash", shell: "bash", zsh: "bash",
+  ps: "powershell", ps1: "powershell", pwsh: "powershell",
+  py: "python", python3: "python",
+  js: "javascript", node: "javascript", ts: "typescript",
+  "c#": "csharp", cs: "csharp", "c++": "cpp",
+  golang: "go", kt: "kotlin", rb: "ruby", rs: "rust",
+  postgresql: "sql", postgres: "sql", mysql: "sql", sqlite: "sql", tsql: "sql", plsql: "sql",
+};
+
+/** Nome da linguagem como está em LINGUAGENS_CODIGO ("Py" → "python"); o resto passa como veio. */
+export function normalizarLinguagem(nome: unknown): string | undefined {
+  if (typeof nome !== "string") return undefined;
+  const n = nome.trim().toLowerCase();
+  return APELIDOS_LINGUAGEM[n] ?? n;
+}
+
 /** Tamanho máximo do código que acompanha o enunciado. */
 export const MAX_CODIGO_INICIAL = 3000;
 

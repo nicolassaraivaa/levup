@@ -329,6 +329,12 @@ export default function DiagnosticoPage() {
         setCategoriaAtual(proximaCategoria);
       }
     } catch (err) {
+      // Nada foi registrado: a pergunta continua na tela com a resposta que
+      // a pessoa escreveu, e clicar de novo reenvia a mesma resposta (sem
+      // duplicar a pergunta nem pular uma competência do plano).
+      setRespostas(respostas);
+      setResposta(resposta);
+      setVersaoEditor((v) => v + 1);
       setErro(mensagemDeErro(err));
     } finally {
       setLoading(false);

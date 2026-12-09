@@ -107,7 +107,7 @@ describe("gerarJson", () => {
       .mockResolvedValueOnce(resposta('{"a": 2}'));
 
     await expect(gerarJson(params, "teste", () => false)).rejects.toThrow(
-      "Resposta da IA sem os campos esperados.",
+      "Resposta da IA sem os campos esperados:",
     );
     expect(create).toHaveBeenCalledTimes(2);
   });
@@ -143,7 +143,7 @@ describe("gerarJson", () => {
       .mockResolvedValueOnce(resposta("42"));
 
     await expect(gerarJson(params, "teste")).rejects.toThrow(
-      "Resposta da IA sem os campos esperados.",
+      "Resposta da IA sem os campos esperados:",
     );
   });
 });

@@ -196,8 +196,10 @@ describe("diagnóstico com perguntas de código", () => {
 
     const res = await diagnostico(requisicao(pedido("completar")));
 
+    // As duas recusadas geram nova tentativa; depois disso, a rota tenta uma
+    // pergunta teórica (aqui também inválida, então a resposta é 502).
     expect(res.status).toBe(502);
-    expect(create).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenCalledTimes(4);
   });
 
   it("manda o código do candidato para a correção, em bloco de código", async () => {
@@ -316,5 +318,47 @@ describe("área de Cibersegurança nos prompts", () => {
     const { system } = create.mock.calls[0][0] as Params;
     expect(system).toContain("profissionais de Cibersegurança");
     expect(system).not.toContain("desenvolvedores");
+  });
+});
+
+describe("diagnóstico não para quando a questão de código sai fora do formato", () => {
+  const pedido = {
+    area: "ciberseguranca", nivel: "junior", stack: ["SOC / Blue Team"], etapa: "pergunta",
+    respostas: [], categoria: CATEGORIAS.ciberseguranca[7], tipo: "completar",
+  };
+
+  it("depois de duas respostas inválidas, devolve uma pergunta teórica da mesma competência", async () => {
+    create
+      .mockResolvedValueOnce(resposta(JSON.stringify({ pergunta: "P", linguagem: "kql", codigo_inicial: "x // TODO" })))
+      .mockResolvedValueOnce(resposta(JSON.stringify({ pergunta: "P", linguagem: "python", codigo_inicial: "sem lacuna" })))
+      .mockResolvedValueOnce(resposta(JSON.stringify({ pergunta: "Como você triaria esse alerta?" })));
+
+    const res = await diagnostico(requisicao(pedido));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      pergunta: "Como você triaria esse alerta?",
+      categoria: CATEGORIAS.ciberseguranca[7],
+      tipo: "teorica",
+    });
+    expect((create.mock.calls[2][0] as Params).system).not.toMatch(/COMPLETAR CÓDIGO/);
+  });
+
+  it("aceita apelido de linguagem e devolve o nome da lista", async () => {
+    create.mockResolvedValueOnce(resposta(JSON.stringify({ pergunta: "P", linguagem: "Shell", codigo_inicial: "# TODO: complete" })));
+
+    const res = await diagnostico(requisicao(pedido));
+
+    expect((await res.json()).linguagem).toBe("bash");
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("pergunta teórica que falha duas vezes continua respondendo 502", async () => {
+    create.mockResolvedValue(resposta(JSON.stringify({ pergunta: "" })));
+
+    const res = await diagnostico(requisicao({ ...pedido, tipo: "teorica" }));
+
+    expect(res.status).toBe(502);
+    expect(create).toHaveBeenCalledTimes(2);
   });
 });
